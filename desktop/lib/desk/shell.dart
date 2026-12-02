@@ -473,8 +473,150 @@ class StartMenu extends StatefulWidget {
   State<StartMenu> createState() => _StartMenuState();
 }
 
+/// Keys while the Start menu is open go here first (see DeskKeys).
+bool Function(KeyEvent e)? startMenuKeys;
+
 class _StartMenuState extends State<StartMenu> {
   bool _programs = false;
+
+  /// Keyboard highlight: an index into the main menu entries, or into the
+  /// All Programs list when [_inPrograms].
+  int _sel = -1;
+  bool _inPrograms = false;
+  int _progSel = 0;
+  final List<(VoidCallback, String, int)> _entries = []; // action, title, column (0 left, 1 right, 2 bottom)
+  final _progScroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    // A web page may be holding the keyboard; take it back for the menu.
+    unawaited(DeskPlatform.focusDesktop());
+    startMenuKeys = _key;
+  }
+
+  @override
+  void dispose() {
+    if (startMenuKeys == _key) startMenuKeys = null;
+    _progScroll.dispose();
+    super.dispose();
+  }
+
+  int get _allProgramsIndex => _entries.indexWhere((e) => e.$2 == 'All Programs');
+
+  void _openPrograms({bool focus = false}) {
+    final apps = context.read<AppList>();
+    apps.load();
+    setState(() {
+      _programs = true;
+      if (focus) {
+        _inPrograms = true;
+        _progSel = 0;
+      }
+    });
+  }
+
+  void _moveInColumn(int dir) {
+    if (_entries.isEmpty) return;
+    if (_sel < 0) {
+      setState(() => _sel = dir > 0 ? 0 : _entries.length - 1);
+      return;
+    }
+    final col = _entries[_sel].$3;
+    final same = [for (var i = 0; i < _entries.length; i++) if (_entries[i].$3 == col) i];
+    var pos = same.indexOf(_sel) + dir;
+    if (pos < 0) pos = same.length - 1;
+    if (pos >= same.length) pos = 0;
+    setState(() => _sel = same[pos]);
+  }
+
+  void _toColumn(int col) {
+    final i = _entries.indexWhere((e) => e.$3 == col);
+    if (i >= 0) setState(() => _sel = i);
+  }
+
+  bool _key(KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return false;
+    final k = e.logicalKey;
+    final wm = context.read<WindowManager>();
+    final apps = context.read<AppList>();
+    if (_inPrograms) {
+      final n = apps.apps.length;
+      if (k == LogicalKeyboardKey.arrowDown && n > 0) setState(() => _progSel = (_progSel + 1) % n);
+      if (k == LogicalKeyboardKey.arrowUp && n > 0) setState(() => _progSel = (_progSel - 1 + n) % n);
+      if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.escape) {
+        setState(() {
+          _inPrograms = false;
+          _programs = false;
+          _sel = _allProgramsIndex;
+        });
+        return true;
+      }
+      if ((k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) && _progSel < n) {
+        final pkg = apps.apps[_progSel].package;
+        wm.closeStart();
+        DeskPlatform.launch(pkg);
+        return true;
+      }
+      final ch = k.keyLabel;
+      if (ch.length == 1 && n > 0) {
+        final l = ch.toLowerCase();
+        for (var j = 1; j <= n; j++) {
+          final i = (_progSel + j) % n;
+          if (apps.apps[i].label.toLowerCase().startsWith(l)) {
+            setState(() => _progSel = i);
+            break;
+          }
+        }
+      }
+      _scrollToProgram();
+      return true;
+    }
+    if (k == LogicalKeyboardKey.escape) {
+      wm.closeStart();
+      return true;
+    }
+    if (k == LogicalKeyboardKey.arrowDown) _moveInColumn(1);
+    if (k == LogicalKeyboardKey.arrowUp) _moveInColumn(-1);
+    if (k == LogicalKeyboardKey.arrowRight) {
+      if (_sel >= 0 && _sel == _allProgramsIndex) {
+        _openPrograms(focus: true);
+      } else if (_sel < 0 || _entries[_sel].$3 == 0) {
+        _toColumn(1);
+      }
+    }
+    if (k == LogicalKeyboardKey.arrowLeft && _sel >= 0 && _entries[_sel].$3 != 0) _toColumn(0);
+    if ((k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.space) &&
+        _sel >= 0 &&
+        _sel < _entries.length) {
+      _entries[_sel].$1();
+      return true;
+    }
+    final ch = k.keyLabel;
+    if (ch.length == 1 && RegExp(r'[A-Za-z0-9]').hasMatch(ch)) {
+      final l = ch.toLowerCase();
+      final n = _entries.length;
+      for (var j = 1; j <= n; j++) {
+        final i = ((_sel < 0 ? -1 : _sel) + j) % n;
+        if (_entries[i].$2.toLowerCase().startsWith(l)) {
+          setState(() => _sel = i);
+          break;
+        }
+      }
+    }
+    return true; // nothing typed while the menu is open goes to a window
+  }
+
+  void _scrollToProgram() {
+    if (!_progScroll.hasClients) return;
+    const rowH = 32.0;
+    final top = _progSel * rowH;
+    final pos = _progScroll.position;
+    if (top < pos.pixels) _progScroll.jumpTo(top);
+    if (top + rowH > pos.pixels + pos.viewportDimension) {
+      _progScroll.jumpTo((top + rowH - pos.viewportDimension).clamp(0.0, pos.maxScrollExtent));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -489,8 +631,16 @@ class _StartMenuState extends State<StartMenu> {
       f();
     }
 
+    _entries.clear();
+    int reg(VoidCallback f, String title, int col) {
+      _entries.add((f, title, col));
+      return _entries.length - 1;
+    }
+
     Widget leftItem(IconData icon, Color color, String title, String? sub, VoidCallback onTap) {
+      final i = reg(() => run(onTap), title, 0);
       return _HoverRow(
+        highlighted: _sel == i,
         onTap: () => run(onTap),
         child: Row(children: [
           Icon(icon, size: 30, color: color),
@@ -506,7 +656,9 @@ class _StartMenuState extends State<StartMenu> {
     }
 
     Widget rightItem(IconData icon, String title, VoidCallback onTap) {
+      final i = reg(() => run(onTap), title, 1);
       return _HoverRow(
+        highlighted: _sel == i,
         onTap: () => run(onTap),
         child: Row(children: [
           Icon(icon, size: 22, color: const Color(0xFF1E3E9B)),
@@ -575,7 +727,7 @@ class _StartMenuState extends State<StartMenu> {
                   const Spacer(),
                   const XpMenuSeparator(),
                   _HoverRow(
-                    highlighted: _programs,
+                    highlighted: _programs || _sel == reg(() => _openPrograms(focus: true), 'All Programs', 0),
                     onTap: () {
                       apps.load();
                       setState(() => _programs = !_programs);
@@ -623,10 +775,19 @@ class _StartMenuState extends State<StartMenu> {
             gradient: LinearGradient(colors: [Color(0xFF1F62D8), Color(0xFF3C8CF5), Color(0xFF1F62D8)]),
           ),
           child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-            _BottomButton(icon: Icons.key, color: const Color(0xFFF5A623), label: 'Log Off', onTap: desk.confirmLogOff),
+            _BottomButton(
+                icon: Icons.key,
+                color: const Color(0xFFF5A623),
+                label: 'Log Off',
+                selected: _sel == reg(desk.confirmLogOff, 'Log Off', 2),
+                onTap: desk.confirmLogOff),
             const SizedBox(width: 14),
             _BottomButton(
-                icon: Icons.power_settings_new, color: const Color(0xFFD9441C), label: 'Shut Down', onTap: desk.confirmShutDown),
+                icon: Icons.power_settings_new,
+                color: const Color(0xFFD9441C),
+                label: 'Shut Down',
+                selected: _sel == reg(desk.confirmShutDown, 'Shut Down', 2),
+                onTap: desk.confirmShutDown),
           ]),
         ),
       ]),
@@ -646,9 +807,10 @@ class _StartMenuState extends State<StartMenu> {
           ),
           child: !apps.loaded
               ? const Center(child: Text('Loading...', style: Xp.textGrey))
-              : ListView(children: [
-                  for (final a in apps.apps)
+              : ListView(controller: _progScroll, itemExtent: 32, children: [
+                  for (final (pi, a) in apps.apps.indexed)
                     _HoverRow(
+                      highlighted: _inPrograms && pi == _progSel,
                       onTap: () => run(() => DeskPlatform.launch(a.package)),
                       onMenu: (at) => xpPopup(context, at, [
                         XpPopupItem('Open', () => run(() => DeskPlatform.launch(a.package)), bold: true),
@@ -675,17 +837,25 @@ class _StartMenuState extends State<StartMenu> {
 }
 
 class _BottomButton extends StatelessWidget {
-  const _BottomButton({required this.icon, required this.color, required this.label, required this.onTap});
+  const _BottomButton(
+      {required this.icon, required this.color, required this.label, required this.onTap, this.selected = false});
   final IconData icon;
   final Color color;
   final String label;
   final VoidCallback onTap;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Row(children: [
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0x33FFFFFF) : null,
+          border: Border.all(color: selected ? Colors.white : Colors.transparent),
+        ),
+        child: Row(children: [
         Container(
           width: 24,
           height: 24,
@@ -699,6 +869,7 @@ class _BottomButton extends StatelessWidget {
         const SizedBox(width: 6),
         Text(label, style: const TextStyle(color: Colors.white, fontSize: 13)),
       ]),
+      ),
     );
   }
 }

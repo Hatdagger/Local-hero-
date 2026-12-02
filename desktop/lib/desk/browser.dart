@@ -11,10 +11,12 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app/platform_bridge.dart';
 import 'desk.dart';
+import 'desktop_icons.dart' show XpPopupItem, xpPopup;
 import 'explorer.dart';
 import 'file_dialog.dart';
 import 'files.dart';
 import 'platform.dart';
+import 'web_menu.dart';
 import 'window_manager.dart';
 import 'xp_theme.dart';
 
@@ -437,6 +439,7 @@ class _BrowserState extends State<_Browser> {
   final _addrFocus = FocusNode();
   final _settings = BrowserSettings.instance;
   String? _blockedNote;
+  final _webBox = GlobalKey();
 
   _Tab get _tab => _tabs[_active];
   Desk get _desk => context.read<Desk>();
@@ -495,11 +498,15 @@ class _BrowserState extends State<_Browser> {
       ..setUserAgent(_desktopUa)
       ..setBackgroundColor(Colors.white);
     t = _Tab(c, start);
+    addWebMenu(c, _webBox, (info) => _pageMenu(t, info));
     c.setNavigationDelegate(NavigationDelegate(
       onNavigationRequest: (r) => _onRequest(t, r),
       onPageStarted: (u) => _update(t, url: u, loading: true),
       onProgress: (p) => _update(t, progress: p),
       onPageFinished: (u) async {
+        try {
+          await c.runJavaScript(kWebMenuJs);
+        } catch (_) {}
         if (_settings.adBlock) {
           try {
             await c.runJavaScript(_adJs());
@@ -608,6 +615,71 @@ class _BrowserState extends State<_Browser> {
     context.read<WindowManager>().open(downloadsWindow());
   }
 
+  // ------------------------------------------------------------ right-click menu
+
+  void _openInNewTab(String url) {
+    final keep = _active;
+    _newTab(url);
+    // A new tab from a link opens in the background, like a real browser.
+    _select(keep);
+  }
+
+  Future<void> _pageMenu(_Tab t, WebMenuInfo info) async {
+    if (!mounted) return;
+    final wm = context.read<WindowManager>();
+    wm.focus(widget.w.id);
+    void copy(String text) => Clipboard.setData(ClipboardData(text: text));
+    final items = <XpPopupItem>[];
+    final link = info.link;
+    final img = info.image;
+    final sel = info.selection;
+    if (link != null) {
+      items.addAll([
+        XpPopupItem('Open', () => _go(link), bold: true),
+        XpPopupItem('Open in New Tab', () => _openInNewTab(link)),
+        XpPopupItem('Open in New Window', () => _desk.openBrowser(link)),
+        XpPopupItem('Open in Brave', () => openBraveWindow(_desk, url: link)),
+        const XpPopupItem.sep(),
+        XpPopupItem('Save Target As... (download)', () => _download(link, t)),
+        XpPopupItem('Copy Shortcut', () => copy(link)),
+        if (info.linkText != null && info.linkText!.isNotEmpty) XpPopupItem('Copy Link Text', () => copy(info.linkText!)),
+      ]);
+    }
+    if (img != null && img.startsWith('http')) {
+      if (items.isNotEmpty) items.add(const XpPopupItem.sep());
+      items.addAll([
+        XpPopupItem('Save Picture As... (download)', () => _download(img, t)),
+        XpPopupItem('Open Picture in New Tab', () => _openInNewTab(img)),
+        XpPopupItem('Copy Picture Address', () => copy(img)),
+      ]);
+    }
+    if (sel != null) {
+      if (items.isNotEmpty) items.add(const XpPopupItem.sep());
+      final short = sel.length > 24 ? '${sel.substring(0, 24)}...' : sel;
+      items.addAll([
+        XpPopupItem('Copy', () => copy(sel), bold: items.isEmpty),
+        XpPopupItem('Search the Web for "$short"', () => _openInNewTab('https://duckduckgo.com/?q=${Uri.encodeQueryComponent(sel)}')),
+      ]);
+    }
+    if (items.isEmpty) {
+      items.addAll([
+        XpPopupItem('Back', t.canBack ? () => t.c.goBack() : null),
+        XpPopupItem('Forward', t.canForward ? () => t.c.goForward() : null),
+        XpPopupItem('Refresh', () => t.c.reload(), bold: true),
+        const XpPopupItem.sep(),
+        XpPopupItem('Select All', () => t.c.runJavaScript('document.execCommand("selectAll")')),
+        XpPopupItem('Copy Page Address', () => copy(t.url)),
+        XpPopupItem(_settings.isBookmarked(t.url) ? 'Remove from Favorites' : 'Add to Favorites',
+            () => _settings.toggleBookmark(t.title, t.url)),
+        const XpPopupItem.sep(),
+        XpPopupItem('Save Page (download)', t.url.startsWith('http') ? () => _download(t.url, t) : null),
+        XpPopupItem(t.mobile ? 'View Desktop Site' : 'View Mobile Site', _toggleMobile),
+        XpPopupItem('Open Page in Brave', _openInBrave),
+      ]);
+    }
+    await xpPopup(context, info.at, items);
+  }
+
   // ------------------------------------------------------------ address bar
 
   void _go([String? typed]) {
@@ -709,7 +781,7 @@ class _BrowserState extends State<_Browser> {
       if (_settings.bookmarks.isNotEmpty) _linksBar(),
       Expanded(
         child: Stack(children: [
-          Positioned.fill(child: WebViewWidget(key: ObjectKey(t), controller: t.c)),
+          Positioned.fill(child: KeyedSubtree(key: _webBox, child: WebViewWidget(key: ObjectKey(t), controller: t.c))),
           if (t.loading)
             Positioned(
               left: 0,

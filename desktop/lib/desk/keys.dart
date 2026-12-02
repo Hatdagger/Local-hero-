@@ -6,6 +6,7 @@ import 'browser.dart';
 import 'desk.dart';
 import 'media_player.dart';
 import 'mini_player.dart';
+import 'shell.dart' show startMenuKeys;
 import 'window_manager.dart';
 
 /// Desktop-wide keyboard shortcuts:
@@ -86,6 +87,14 @@ class DeskKeys {
     }
     if (!down) return false;
     if (meta) _metaAlone = false;
+
+    // Ctrl+Esc opens or closes the Start menu, like the Windows key.
+    if (hk.isControlPressed && key == LogicalKeyboardKey.escape) {
+      wm.toggleStart();
+      return true;
+    }
+    // While the Start menu is open it gets the keyboard (Alt+Tab etc. still work).
+    if (wm.startOpen && !alt && !meta && startMenuKeys != null && startMenuKeys!(e)) return true;
 
     // Full-screen video: Esc / F11 / Ctrl+F leave, Space pauses, arrows skip 10 s.
     final player = DeskPlayer.instance;
