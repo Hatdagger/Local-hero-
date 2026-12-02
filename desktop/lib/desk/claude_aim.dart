@@ -370,8 +370,12 @@ class ClaudeApi extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setArchived(String uuid, bool on) {
-    on ? archived.add(uuid) : archived.remove(uuid);
+  void setArchived(String uuid, bool on) => setArchivedMany([uuid], on);
+
+  void setArchivedMany(Iterable<String> uuids, bool on) {
+    for (final u in uuids) {
+      on ? archived.add(u) : archived.remove(u);
+    }
     unawaited(_saveArchived());
     notifyListeners();
   }
@@ -630,6 +634,34 @@ Future<void> deleteChat(BuildContext context, ClaudeChat c) async {
   }
 }
 
+Future<void> deleteChats(BuildContext context, List<ClaudeChat> cs) async {
+  if (cs.length == 1) return deleteChat(context, cs.first);
+  final ok = await _confirm(context, 'Delete Chats', 'Delete these ${cs.length} chats from your Claude account? This cannot be undone.');
+  if (!ok || !context.mounted) return;
+  final wm = context.read<WindowManager>();
+  for (final c in cs) {
+    try {
+      await ClaudeApi.instance.delete(c.uuid);
+      wm.close(claudeImId(c.uuid));
+    } catch (e) {
+      if (context.mounted) _fail(context, e);
+      return;
+    }
+  }
+}
+
+Future<void> starChats(BuildContext context, List<ClaudeChat> cs, bool on) async {
+  for (final c in cs) {
+    if (c.starred == on) continue;
+    try {
+      await ClaudeApi.instance.setStarred(c.uuid, on);
+    } catch (e) {
+      if (context.mounted) _fail(context, e);
+      return;
+    }
+  }
+}
+
 Future<void> toggleStar(BuildContext context, ClaudeChat c) async {
   try {
     await ClaudeApi.instance.setStarred(c.uuid, !c.starred);
@@ -710,7 +742,10 @@ class _Row {
 
 class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
   final api = ClaudeApi.instance;
-  String? _sel; // row key: 'g:<group>' or 'c:<chat uuid>'
+  String? _sel; // focused row key: 'g:<group>' or 'c:<chat uuid>'
+  String? _anchor; // where a Shift selection starts
+  Set<String> _picked = {}; // selected chats (uuids), for doing several at once
+  int _lastSelIndex = 0;
   final Set<String> _collapsed = {'__archived__'};
   Timer? _poll;
   final _listFocus = FocusNode(debugLabel: 'Claude buddy list');
@@ -743,6 +778,11 @@ class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
   }
 
   ClaudeChat? get _selectedChat => (_sel != null && _sel!.startsWith('c:')) ? api.chat(_sel!.substring(2)) : null;
+
+  List<ClaudeChat> get _pickedChats => [
+        for (final r in _rows)
+          if (r.chat != null && _picked.contains(r.chat!.uuid)) r.chat!,
+      ];
 
   // ---------------------------------------------------------------- groups
 
@@ -805,9 +845,68 @@ class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
 
   // ---------------------------------------------------------------- keyboard
 
-  void _select(String key, {bool down = true}) {
-    setState(() => _sel = key);
+  /// Moves the focus to [key]. [extend] (Shift) selects every chat from the
+  /// anchor to here; [toggle] (Ctrl) adds or removes just this chat; otherwise
+  /// only this row is selected.
+  void _select(String key, {bool down = true, bool extend = false, bool toggle = false}) {
+    setState(() {
+      final uuid = key.startsWith('c:') ? key.substring(2) : null;
+      if (extend && _anchor != null) {
+        final a = _rows.indexWhere((r) => r.key == _anchor);
+        final b = _rows.indexWhere((r) => r.key == key);
+        if (a >= 0 && b >= 0) {
+          _picked = {
+            for (var i = math.min(a, b); i <= math.max(a, b); i++)
+              if (_rows[i].chat != null) _rows[i].chat!.uuid,
+          };
+        }
+      } else if (toggle) {
+        if (uuid != null) _picked.contains(uuid) ? _picked.remove(uuid) : _picked.add(uuid);
+        _anchor = key;
+      } else {
+        _anchor = key;
+        _picked = {if (uuid != null) uuid};
+      }
+      _sel = key;
+    });
     _reveal(down);
+  }
+
+  void _click(String key) {
+    _listFocus.requestFocus();
+    final hw = HardwareKeyboard.instance;
+    _select(key, extend: hw.isShiftPressed, toggle: hw.isControlPressed && !hw.isShiftPressed);
+  }
+
+  List<XpPopupItem> _bulkMenu(List<ClaudeChat> cs) {
+    final wm = context.read<WindowManager>();
+    final ids = cs.map((c) => c.uuid).toList();
+    final n = cs.length;
+    final anyLive = cs.any((c) => !api.archived.contains(c.uuid));
+    final anyArchived = cs.any((c) => api.archived.contains(c.uuid));
+    return [
+      if (anyLive) XpPopupItem('Archive $n Chats', () => api.setArchivedMany(ids, true), bold: true),
+      if (anyArchived) XpPopupItem('Unarchive $n Chats', () => api.setArchivedMany(ids, false), bold: !anyLive),
+      XpPopupItem('Open $n Instant Messages', () {
+        for (final c in cs) {
+          openClaudeIm(wm, c);
+        }
+      }),
+      const XpPopupItem.sep(),
+      if (cs.any((c) => !c.starred)) XpPopupItem('Star All', () => starChats(context, cs, true)),
+      if (cs.any((c) => c.starred)) XpPopupItem('Remove Stars', () => starChats(context, cs, false)),
+      const XpPopupItem.sep(),
+      XpPopupItem('Delete $n Chats...', () => deleteChats(context, cs)),
+    ];
+  }
+
+  void _chatMenu(ClaudeChat c, Offset at) {
+    final picked = _pickedChats;
+    if (picked.length > 1 && _picked.contains(c.uuid)) {
+      xpPopup(context, at, _bulkMenu(picked));
+    } else {
+      xpPopup(context, at, chatMenuItems(context, c));
+    }
   }
 
   void _reveal(bool down) {
@@ -827,7 +926,7 @@ class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
     final at = box.localToGlobal(Offset(24, box.size.height));
     final row = _rows.firstWhere((r) => r.key == _sel, orElse: () => _rows.first);
     if (row.chat != null) {
-      xpPopup(context, at, chatMenuItems(context, row.chat!));
+      _chatMenu(row.chat!, at);
     } else {
       xpPopup(context, at, _groupMenu(row.g));
     }
@@ -848,6 +947,15 @@ class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
       if (row != null) _moveGroupStep(row.g.id, k == LogicalKeyboardKey.arrowDown ? 1 : -1);
       return KeyEventResult.handled;
     }
+    // Ctrl+A selects every chat on show.
+    if (hw.isControlPressed && k == LogicalKeyboardKey.keyA) {
+      setState(() => _picked = {for (final r in _rows) if (r.chat != null) r.chat!.uuid});
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.escape && _picked.length > 1) {
+      if (_sel != null) _select(_sel!);
+      return KeyEventResult.handled;
+    }
     if (hw.isControlPressed && k == LogicalKeyboardKey.keyN) {
       newClaudeChat(context, project: row?.g.project);
       return KeyEventResult.handled;
@@ -856,21 +964,21 @@ class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
     if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.arrowUp) {
       final down = k == LogicalKeyboardKey.arrowDown;
       i = i < 0 ? 0 : math.max(0, math.min(_rows.length - 1, i + (down ? 1 : -1)));
-      _select(_rows[i].key, down: down);
+      _select(_rows[i].key, down: down, extend: hw.isShiftPressed);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.pageDown || k == LogicalKeyboardKey.pageUp) {
       final down = k == LogicalKeyboardKey.pageDown;
       i = math.max(0, math.min(_rows.length - 1, (i < 0 ? 0 : i) + (down ? 12 : -12)));
-      _select(_rows[i].key, down: down);
+      _select(_rows[i].key, down: down, extend: hw.isShiftPressed);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.home) {
-      _select(_rows.first.key, down: false);
+      _select(_rows.first.key, down: false, extend: hw.isShiftPressed);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.end) {
-      _select(_rows.last.key);
+      _select(_rows.last.key, extend: hw.isShiftPressed);
       return KeyEventResult.handled;
     }
     if (row == null) {
@@ -910,8 +1018,9 @@ class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
       renameChat(context, row.chat!);
       return KeyEventResult.handled;
     }
-    if (k == LogicalKeyboardKey.delete && row.chat != null) {
-      deleteChat(context, row.chat!);
+    if (k == LogicalKeyboardKey.delete && (row.chat != null || _picked.isNotEmpty)) {
+      final cs = _pickedChats;
+      deleteChats(context, cs.isEmpty ? [row.chat!] : cs);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.contextMenu || (k == LogicalKeyboardKey.f10 && hw.isShiftPressed)) {
@@ -959,7 +1068,7 @@ class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
 
     void menu(Offset at) {
       _listFocus.requestFocus();
-      setState(() => _sel = key);
+      _select(key);
       xpPopup(context, at, _groupMenu(g));
     }
 
@@ -989,12 +1098,12 @@ class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
           childWhenDragging: Opacity(opacity: 0.4, child: line()),
           onDragStarted: () {
             _listFocus.requestFocus();
-            setState(() => _sel = key);
+            _select(key);
           },
           child: GestureDetector(
             onTap: () {
               _listFocus.requestFocus();
-              setState(() => _sel = key);
+              _select(key);
               _toggle(g.id);
             },
             onSecondaryTapUp: (d) => menu(d.globalPosition),
@@ -1008,28 +1117,31 @@ class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
 
   Widget _chatRow(_Group g, ClaudeChat c, WindowManager wm) {
     final key = 'c:${c.uuid}';
-    final sel = _sel == key;
+    final focused = _sel == key;
+    final sel = _picked.contains(c.uuid);
     var style = g.dim ? Xp.textGrey : Xp.text;
     if (sel) style = style.copyWith(color: Colors.white);
     final open = wm.byId(claudeImId(c.uuid)) != null;
     void menu(Offset at) {
       _listFocus.requestFocus();
-      setState(() => _sel = key);
-      xpPopup(context, at, chatMenuItems(context, c));
+      if (!_picked.contains(c.uuid)) _select(key);
+      _chatMenu(c, at);
     }
 
     return GestureDetector(
-      onTap: () {
-        _listFocus.requestFocus();
-        setState(() => _sel = key);
-      },
+      onTap: () => _click(key),
       onDoubleTap: () => openClaudeIm(wm, c),
       onSecondaryTapUp: (d) => menu(d.globalPosition),
       onLongPressStart: (d) => menu(d.globalPosition),
       child: Container(
-        key: sel ? _selRowKey : null,
-        color: sel ? Xp.selection : Colors.transparent,
-        padding: const EdgeInsets.fromLTRB(22, 2, 4, 2),
+        key: focused ? _selRowKey : null,
+        decoration: BoxDecoration(
+          color: sel ? Xp.selection : Colors.transparent,
+          // A dotted-looking outline marks where the keyboard is when several are selected.
+          border: Border.all(
+              color: focused && (_picked.length > 1 || !sel) ? const Color(0xFF808080) : Colors.transparent, width: 1),
+        ),
+        padding: const EdgeInsets.fromLTRB(21, 1, 3, 1),
         child: Row(children: [
           if (c.starred) Icon(Icons.star, size: 13, color: sel ? Colors.white : const Color(0xFFE0A000)),
           if (c.starred) const SizedBox(width: 3),
@@ -1051,7 +1163,18 @@ class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
           if (!_collapsed.contains(g.id)) for (final c in g.list) _Row.chat(g, c),
         ],
     ];
-    if (_sel != null && !_rows.any((r) => r.key == _sel)) _sel = null;
+    // Chats that went away (archived, deleted, folded up) drop out of the
+    // selection; the focus lands on whatever now sits where it was.
+    final visibleChats = {for (final r in _rows) if (r.chat != null) r.chat!.uuid};
+    _picked.removeWhere((u) => !visibleChats.contains(u));
+    final at = _sel == null ? -1 : _rows.indexWhere((r) => r.key == _sel);
+    if (at >= 0) {
+      _lastSelIndex = at;
+    } else if (_sel != null) {
+      _sel = _rows.isEmpty ? null : _rows[math.min(_lastSelIndex, _rows.length - 1)].key;
+      _anchor = _sel;
+      if (_picked.isEmpty && _sel != null && _sel!.startsWith('c:')) _picked = {_sel!.substring(2)};
+    }
     final selected = _selectedChat;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1104,7 +1227,11 @@ class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
         child: Text(
           switch (api.link) {
             ClaudeLink.starting => 'Signing on...',
-            ClaudeLink.ready => api.loading ? 'Updating...' : '${api.chats.length} chats',
+            ClaudeLink.ready => api.loading
+                ? 'Updating...'
+                : _picked.length > 1
+                    ? '${_picked.length} of ${api.chats.length} chats selected'
+                    : '${api.chats.length} chats',
             ClaudeLink.signedOut => 'Not signed in to claude.ai',
             ClaudeLink.failed => 'Could not reach Claude: ${api.error ?? ''}',
           },
@@ -1468,8 +1595,19 @@ class _ClaudeImState extends State<_ClaudeIm> {
         ),
         const SizedBox(height: 6),
         Row(children: [
-          XpButton(label: 'Web Page', minWidth: 70, onPressed: () => setState(() => _web = true)),
-          const Spacer(),
+          Expanded(
+            child: Text(
+              _error != null
+                  ? 'Problem: $_error'
+                  : _replying
+                      ? 'Claude is typing...'
+                      : (_note ?? ''),
+              style: Xp.text.copyWith(fontSize: 11, color: _error != null ? const Color(0xFFAA0000) : const Color(0xFF606060)),
+              overflow: TextOverflow.ellipsis,
+              maxLines: 2,
+            ),
+          ),
+          const SizedBox(width: 6),
           XpButton(label: 'Send', isDefault: true, onPressed: _replying ? null : _send),
         ]),
       ]),
@@ -1477,15 +1615,10 @@ class _ClaudeImState extends State<_ClaudeIm> {
   }
 
   /// The strip between the conversation and the typing box, like AIM's
-  /// font bar: model, effort, rename, and the typing / problem notice.
+  /// font bar: model, effort and rename.
   Widget _toolbar() {
     final model = api.modelFor(widget.uuid);
     final effort = api.effortFor(widget.uuid);
-    final status = _error != null
-        ? 'Problem: $_error'
-        : _replying
-            ? 'Claude is typing...'
-            : (_note ?? '');
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 3),
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
@@ -1498,7 +1631,6 @@ class _ClaudeImState extends State<_ClaudeIm> {
       ),
       child: Row(children: [
         Flexible(
-          flex: 3,
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1525,16 +1657,6 @@ class _ClaudeImState extends State<_ClaudeIm> {
         ),
         _ToolButton(icon: Icons.edit, label: 'Rename', onPressed: (_) => renameChat(context, _chat)),
             ]),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          flex: 2,
-          child: Text(
-            status,
-            textAlign: TextAlign.right,
-            style: Xp.text.copyWith(fontSize: 11, color: _error != null ? const Color(0xFFAA0000) : const Color(0xFF606060)),
-            overflow: TextOverflow.ellipsis,
           ),
         ),
       ]),

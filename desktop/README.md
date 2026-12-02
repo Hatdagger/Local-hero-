@@ -46,9 +46,13 @@ previous/next, seek). It needs notification access once ("ClassicDesk mini playe
 
 ## Claude (AIM style)
 Buddy list: Up/Down to move, Left folds a group up, Right opens it (Right again steps into it),
-Enter opens a chat, F2 rename, Delete, Shift+F10 menu, Ctrl+N new chat, F5 refresh. Drag a group
+Enter opens a chat, F2 rename, Delete, Shift+F10 menu, Ctrl+N new chat, F5 refresh.
+Shift+arrows / Shift+click select a run of chats, Ctrl+click picks single ones, Ctrl+A selects
+all, Esc clears; right-click (or Shift+F10) the selection to archive, unarchive, star, open or
+delete them all at once. Drag a group
 header onto another group to move it (or Ctrl+Up/Down); My Claude > Reset Group Order undoes it.
 IM windows: the bar above the typing box picks the model and effort (the choice sticks to that
-chat and becomes the default for new ones) and renames the chat (also F2). Claude's screen name
+chat and becomes the default for new ones) and renames the chat (also F2). "Claude is typing..."
+sits next to Send; the web page view is under View. Claude's screen name
 shows what answered, e.g. "Claude (Opus 5.5 · High)". If claude.ai turns a setting down, the
 message is re-sent without it and the window says so.
