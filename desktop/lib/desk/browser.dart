@@ -113,12 +113,28 @@ class BrowserSettings extends ChangeNotifier {
 
   List<(String, String)> bookmarks = [];
   String home = kHomePage;
+
+  /// Pages visited, newest first: (title, url, when).
+  List<(String, String, DateTime)> history = [];
   bool adBlock = true;
 
   Future<void> _load() async {
     final p = await SharedPreferences.getInstance();
     home = p.getString('browser.home') ?? kHomePage;
     adBlock = p.getBool('browser.adblock') ?? true;
+    final hraw = p.getString('browser.history');
+    if (hraw != null) {
+      try {
+        history = (jsonDecode(hraw) as List<dynamic>)
+            .map((e) => (
+                  e['t'] as String? ?? '',
+                  e['u'] as String? ?? '',
+                  DateTime.fromMillisecondsSinceEpoch((e['w'] as num?)?.toInt() ?? 0)
+                ))
+            .where((h) => h.$2.isNotEmpty)
+            .toList();
+      } catch (_) {}
+    }
     final raw = p.getString('browser.bookmarks');
     if (raw != null) {
       try {
@@ -142,6 +158,39 @@ class BrowserSettings extends ChangeNotifier {
     await p.setString('browser.bookmarks', jsonEncode([for (final (t, u) in bookmarks) {'t': t, 'u': u}]));
     await p.setString('browser.home', home);
     await p.setBool('browser.adblock', adBlock);
+  }
+
+  Timer? _historySave;
+
+  void addHistory(String title, String url) {
+    if (!url.startsWith('http')) return;
+    if (history.isNotEmpty && history.first.$2 == url) {
+      history[0] = (title.isEmpty ? history.first.$1 : title, url, DateTime.now());
+    } else {
+      history.insert(0, (title, url, DateTime.now()));
+      if (history.length > 2000) history.removeRange(2000, history.length);
+    }
+    notifyListeners();
+    _historySave?.cancel();
+    _historySave = Timer(const Duration(seconds: 2), _saveHistory);
+  }
+
+  void removeHistory(String url) {
+    history.removeWhere((h) => h.$2 == url);
+    notifyListeners();
+    _saveHistory();
+  }
+
+  void clearHistory() {
+    history.clear();
+    notifyListeners();
+    _saveHistory();
+  }
+
+  Future<void> _saveHistory() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('browser.history',
+        jsonEncode([for (final (t, u, w) in history) {'t': t, 'u': u, 'w': w.millisecondsSinceEpoch}]));
   }
 
   bool isBookmarked(String url) => bookmarks.any((b) => b.$2 == url);
@@ -390,6 +439,145 @@ class _DownloadsView extends StatelessWidget {
 }
 
 // ======================================================================
+// History
+
+DeskWindow historyWindow() => DeskWindow(
+      id: 'browser-history',
+      title: 'History',
+      icon: Icons.history,
+      size: const Size(560, 480),
+      minSize: const Size(320, 240),
+      content: (c, w) => const _HistoryView(),
+    );
+
+class _HistoryView extends StatefulWidget {
+  const _HistoryView();
+
+  @override
+  State<_HistoryView> createState() => _HistoryViewState();
+}
+
+class _HistoryViewState extends State<_HistoryView> {
+  final _search = TextEditingController();
+  int? _sel;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  static String _day(DateTime w) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final d = DateTime(w.year, w.month, w.day);
+    final diff = today.difference(d).inDays;
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Yesterday';
+    if (diff < 7) return const ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][w.weekday - 1];
+    return '${w.month}/${w.day}/${w.year}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final desk = context.read<Desk>();
+    final s = BrowserSettings.instance;
+    return ListenableBuilder(
+      listenable: s,
+      builder: (c, _) {
+        final q = _search.text.trim().toLowerCase();
+        final items = q.isEmpty
+            ? s.history
+            : s.history.where((h) => h.$1.toLowerCase().contains(q) || h.$2.toLowerCase().contains(q)).toList();
+        final rows = <Widget>[];
+        String? lastDay;
+        for (var i = 0; i < items.length; i++) {
+          final (title, url, when) = items[i];
+          final day = _day(when);
+          if (day != lastDay) {
+            lastDay = day;
+            rows.add(Padding(
+              padding: const EdgeInsets.fromLTRB(6, 8, 6, 2),
+              child: Text(day, style: Xp.textBold),
+            ));
+          }
+          final sel = _sel == i;
+          void menu(Offset at) {
+            setState(() => _sel = i);
+            xpPopup(context, at, [
+              XpPopupItem('Open', () => desk.openBrowser(url), bold: true),
+              XpPopupItem('Copy Address', () => Clipboard.setData(ClipboardData(text: url))),
+              XpPopupItem('Add to Favorites', () => s.toggleBookmark(title, url)),
+              const XpPopupItem.sep(),
+              XpPopupItem('Delete', () => s.removeHistory(url)),
+            ]);
+          }
+
+          rows.add(GestureDetector(
+            onTap: () => setState(() => _sel = i),
+            onDoubleTap: () => desk.openBrowser(url),
+            onSecondaryTapUp: (d) => menu(d.globalPosition),
+            onLongPressStart: (d) => menu(d.globalPosition),
+            child: Container(
+              color: sel ? Xp.selection : Colors.transparent,
+              padding: const EdgeInsets.fromLTRB(18, 3, 6, 3),
+              child: Row(children: [
+                Icon(Icons.public, size: 14, color: sel ? Colors.white : const Color(0xFF1E7BD8)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(title.isEmpty ? url : title,
+                      style: Xp.text.copyWith(color: sel ? Colors.white : null), overflow: TextOverflow.ellipsis),
+                ),
+                const SizedBox(width: 8),
+                Text('${when.hour % 12 == 0 ? 12 : when.hour % 12}:${when.minute.toString().padLeft(2, '0')} ${when.hour < 12 ? 'AM' : 'PM'}',
+                    style: (sel ? Xp.text.copyWith(color: Colors.white) : Xp.textGrey).copyWith(fontSize: 11)),
+              ]),
+            ),
+          ));
+        }
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+            child: Row(children: [
+              const Text('Search:', style: Xp.text),
+              const SizedBox(width: 6),
+              Expanded(
+                child: TextField(
+                  controller: _search,
+                  style: Xp.text,
+                  onChanged: (_) => setState(() => _sel = null),
+                  decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
+                ),
+              ),
+            ]),
+          ),
+          Expanded(
+            child: Container(
+              margin: const EdgeInsets.all(8),
+              decoration: BoxDecoration(color: Colors.white, border: Border.all(color: Xp.fieldBorder)),
+              child: rows.isEmpty
+                  ? const Center(child: Text('No pages in your history.', style: Xp.textGrey))
+                  : ListView(children: rows),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: Row(children: [
+              XpButton(
+                label: 'Open',
+                onPressed: _sel == null || _sel! >= items.length ? null : () => desk.openBrowser(items[_sel!].$2),
+              ),
+              const Spacer(),
+              XpButton(label: 'Clear History', minWidth: 100, onPressed: s.history.isEmpty ? null : s.clearHistory),
+            ]),
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+// ======================================================================
 // The browser window
 
 int _browserCount = 0;
@@ -479,6 +667,16 @@ class _BrowserState extends State<_Browser> {
         _tab.c.goBack();
       case 'altRight':
         _tab.c.goForward();
+      case 'ctrlShiftT':
+        _reopenTab();
+      case 'ctrlTab':
+        _cycleTab(1);
+      case 'ctrlShiftTab':
+        _cycleTab(-1);
+      case 'ctrlJ':
+        context.read<WindowManager>().open(downloadsWindow());
+      case 'ctrlH':
+        context.read<WindowManager>().open(historyWindow());
     }
   }
 
@@ -517,6 +715,7 @@ class _BrowserState extends State<_Browser> {
           title = await c.getTitle();
         } catch (_) {}
         _update(t, url: u, loading: false, title: title);
+        _settings.addHistory(title ?? '', u);
       },
       onUrlChange: (ch) => _update(t, url: ch.url),
       onWebResourceError: (e) {
@@ -536,7 +735,21 @@ class _BrowserState extends State<_Browser> {
     }
   }
 
+  /// Tabs closed in this window, newest last (Ctrl+Shift+T brings them back).
+  final List<String> _closed = [];
+
+  void _reopenTab() {
+    if (_closed.isEmpty) return;
+    _newTab(_closed.removeLast());
+  }
+
+  void _cycleTab(int dir) {
+    if (_tabs.length < 2) return;
+    _select((_active + dir + _tabs.length) % _tabs.length);
+  }
+
   void _closeTab(int i) {
+    if (_tabs[i].url.startsWith('http')) _closed.add(_tabs[i].url);
     if (_tabs.length == 1) {
       context.read<WindowManager>().close(widget.w.id);
       return;
@@ -726,6 +939,11 @@ class _BrowserState extends State<_Browser> {
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyT, control: true): () => _newTab(null),
+        const SingleActivator(LogicalKeyboardKey.keyT, control: true, shift: true): _reopenTab,
+        const SingleActivator(LogicalKeyboardKey.tab, control: true): () => _cycleTab(1),
+        const SingleActivator(LogicalKeyboardKey.tab, control: true, shift: true): () => _cycleTab(-1),
+        const SingleActivator(LogicalKeyboardKey.keyJ, control: true): () => wm.open(downloadsWindow()),
+        const SingleActivator(LogicalKeyboardKey.keyH, control: true): () => wm.open(historyWindow()),
         const SingleActivator(LogicalKeyboardKey.keyW, control: true): () => _closeTab(_active),
         const SingleActivator(LogicalKeyboardKey.keyL, control: true): _focusAddress,
         const SingleActivator(LogicalKeyboardKey.keyN, control: true): () => _desk.openBrowser(),
@@ -741,11 +959,13 @@ class _BrowserState extends State<_Browser> {
           'File',
           [
             MenuBarEntry('New Tab', () => _newTab(null), shortcut: 'Ctrl+T'),
+            MenuBarEntry('Reopen Closed Tab', _closed.isEmpty ? null : _reopenTab, shortcut: 'Ctrl+Shift+T'),
             MenuBarEntry('New Window', () => _desk.openBrowser(), shortcut: 'Ctrl+N'),
             MenuBarEntry('Open in Brave', _openInBrave),
             const MenuBarEntry.separator(),
             MenuBarEntry('Download This Address', t.url.startsWith('http') ? () => _download(t.url, t) : null),
-            MenuBarEntry('Downloads', () => wm.open(downloadsWindow())),
+            MenuBarEntry('Downloads', () => wm.open(downloadsWindow()), shortcut: 'Ctrl+J'),
+            MenuBarEntry('History', () => wm.open(historyWindow()), shortcut: 'Ctrl+H'),
             const MenuBarEntry.separator(),
             MenuBarEntry('Close Tab', () => _closeTab(_active), shortcut: 'Ctrl+W'),
             MenuBarEntry('Close', () => wm.close(widget.w.id)),
@@ -756,6 +976,9 @@ class _BrowserState extends State<_Browser> {
           [
             MenuBarEntry('Reload', () => t.c.reload(), shortcut: 'F5'),
             MenuBarEntry('Mobile Site', _toggleMobile, checked: t.mobile),
+            const MenuBarEntry.separator(),
+            MenuBarEntry('Next Tab', _tabs.length > 1 ? () => _cycleTab(1) : null, shortcut: 'Ctrl+Tab'),
+            MenuBarEntry('Previous Tab', _tabs.length > 1 ? () => _cycleTab(-1) : null, shortcut: 'Ctrl+Shift+Tab'),
           ]
         ),
         (

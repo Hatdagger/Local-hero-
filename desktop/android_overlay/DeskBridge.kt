@@ -147,7 +147,12 @@ object DeskBridge {
         if (e.isMetaPressed) metaAlone = false
         if (browserKeys) {
             val name = when {
+                e.isCtrlPressed && e.isShiftPressed && !e.isAltPressed && e.keyCode == KeyEvent.KEYCODE_T -> "ctrlShiftT"
                 e.isCtrlPressed && !e.isAltPressed && e.keyCode == KeyEvent.KEYCODE_T -> "ctrlT"
+                e.isCtrlPressed && e.isShiftPressed && !e.isAltPressed && e.keyCode == KeyEvent.KEYCODE_TAB -> "ctrlShiftTab"
+                e.isCtrlPressed && !e.isAltPressed && e.keyCode == KeyEvent.KEYCODE_TAB -> "ctrlTab"
+                e.isCtrlPressed && !e.isAltPressed && e.keyCode == KeyEvent.KEYCODE_J -> "ctrlJ"
+                e.isCtrlPressed && !e.isAltPressed && e.keyCode == KeyEvent.KEYCODE_H -> "ctrlH"
                 e.isCtrlPressed && !e.isAltPressed && e.keyCode == KeyEvent.KEYCODE_W -> "ctrlW"
                 e.isCtrlPressed && !e.isAltPressed && e.keyCode == KeyEvent.KEYCODE_L -> "ctrlL"
                 !e.isCtrlPressed && !e.isAltPressed && e.keyCode == KeyEvent.KEYCODE_F5 -> "f5"

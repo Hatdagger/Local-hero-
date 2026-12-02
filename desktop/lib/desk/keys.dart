@@ -55,7 +55,7 @@ class DeskKeys {
       case 'metaE':
         wm.closeStart();
         desk.openExplorer();
-      case 'ctrlT' || 'ctrlW' || 'ctrlL' || 'f5' || 'altLeft' || 'altRight':
+      case 'ctrlT' || 'ctrlW' || 'ctrlL' || 'f5' || 'altLeft' || 'altRight' || 'ctrlShiftT' || 'ctrlTab' || 'ctrlShiftTab' || 'ctrlJ' || 'ctrlH':
         final a = wm.activeId;
         if (a != null) browserKeyHandlers[a]?.call(name);
     }
