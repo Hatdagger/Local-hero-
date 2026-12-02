@@ -715,7 +715,7 @@ class _StartMenuState extends State<StartMenu> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   leftItem(Icons.public, const Color(0xFF1E7BD8), 'Internet', 'Desk Browser', () => desk.openBrowser()),
                   leftItem(Icons.chat_bubble, const Color(0xFFF5B800), 'Instant Messenger', 'AIM', desk.openAim),
-                  leftItem(Icons.auto_awesome, const Color(0xFFE8875B), 'Claude', 'claude.ai', desk.openClaude),
+                  leftItem(Icons.auto_awesome, const Color(0xFFE8875B), 'Claude', 'Buddy List', desk.openClaude),
                   const XpMenuSeparator(),
                   leftItem(Icons.play_circle, const Color(0xFF3DAA4E), 'Media Player', 'music and videos', desk.openMediaPlayer),
                   leftItem(Icons.music_note, const Color(0xFFE07A1F), 'Mini Player', null, desk.openMiniPlayer),

@@ -1,20 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'claude_aim.dart';
+import 'desk.dart';
+import 'desktop_icons.dart' show XpPopupItem, xpPopup;
+import 'web_menu.dart';
 import 'window_manager.dart';
 import 'xp_theme.dart';
 
 const kClaudeId = 'claude';
+const kClaudeWebId = 'claude:web';
 
 /// A desktop-browser identity so the site uses its full desktop layout.
-const _desktopUa =
+const kClaudeDesktopUa =
     'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 /// The site's own left sidebar, hidden because our tabs sit across the top.
 /// It looks for a tall navigation strip on the far left and hides it, and
 /// keeps doing so as the page changes.
-const _hideSidebarJs = r'''
+const kHideSidebarJs = r'''
 (function () {
   if (window.__deskSidebar) return;
   window.__deskSidebar = true;
@@ -52,17 +58,19 @@ const _tabs = <(String, String, IconData)>[
   ('Code', '/code', Icons.code),
 ];
 
-DeskWindow claudeWindow() => DeskWindow(
-      id: kClaudeId,
-      title: 'Claude',
+/// The whole claude.ai site in a window (the buddy list is the usual way in).
+DeskWindow claudeWebWindow({String path = '/new'}) => DeskWindow(
+      id: kClaudeWebId,
+      title: 'Claude - claude.ai',
       icon: Icons.auto_awesome,
       size: const Size(900, 640),
       minSize: const Size(420, 320),
-      content: (c, w) => const _ClaudeWindow(),
+      content: (c, w) => _ClaudeWindow(startPath: path),
     );
 
 class _ClaudeWindow extends StatefulWidget {
-  const _ClaudeWindow();
+  const _ClaudeWindow({this.startPath = '/new'});
+  final String startPath;
 
   @override
   State<_ClaudeWindow> createState() => _ClaudeWindowState();
@@ -73,13 +81,14 @@ class _ClaudeWindowState extends State<_ClaudeWindow> {
   String _path = '/new';
   bool _loading = true;
   bool _hideSidebar = true;
+  final _webBox = GlobalKey();
 
   @override
   void initState() {
     super.initState();
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent(_desktopUa)
+      ..setUserAgent(kClaudeDesktopUa)
       ..setBackgroundColor(Colors.white)
       ..setNavigationDelegate(NavigationDelegate(
         onPageStarted: (_) => setState(() => _loading = true),
@@ -87,11 +96,37 @@ class _ClaudeWindowState extends State<_ClaudeWindow> {
           if (!mounted) return;
           setState(() => _loading = false);
           _noteUrl(url);
-          if (_hideSidebar) _web.runJavaScript(_hideSidebarJs);
+          if (_hideSidebar) _web.runJavaScript(kHideSidebarJs);
+          _web.runJavaScript(kWebMenuJs);
         },
         onUrlChange: (c) => _noteUrl(c.url),
-      ))
-      ..loadRequest(Uri.parse('https://claude.ai/new'));
+      ));
+    addWebMenu(_web, _webBox, _menu);
+    _web.loadRequest(Uri.parse('https://claude.ai${widget.startPath}'));
+  }
+
+  void _menu(WebMenuInfo info) {
+    if (!mounted) return;
+    void copy(String t) => Clipboard.setData(ClipboardData(text: t));
+    final desk = context.read<Desk>();
+    xpPopup(context, info.at, [
+      if (info.link != null) ...[
+        XpPopupItem('Open', () => _web.loadRequest(Uri.parse(info.link!)), bold: true),
+        XpPopupItem('Open in Browser', () => desk.openBrowser(info.link)),
+        XpPopupItem('Copy Link', () => copy(info.link!)),
+        const XpPopupItem.sep(),
+      ],
+      if (info.selection != null) ...[
+        XpPopupItem('Copy', () => copy(info.selection!), bold: info.link == null),
+        const XpPopupItem.sep(),
+      ],
+      XpPopupItem('Back', () => _web.goBack()),
+      XpPopupItem('Forward', () => _web.goForward()),
+      XpPopupItem('Refresh', () => _web.reload(), bold: info.link == null && info.selection == null),
+      const XpPopupItem.sep(),
+      XpPopupItem('Copy Page Address', () => copy('https://claude.ai$_path')),
+      XpPopupItem('Buddy List', () => context.read<WindowManager>().open(claudeBuddyListWindow())),
+    ]);
   }
 
   void _noteUrl(String? url) {
@@ -147,20 +182,23 @@ class _ClaudeWindowState extends State<_ClaudeWindow> {
                 _web.reload();
               } else if (v == 'settings') {
                 _go('/settings');
+              } else if (v == 'buddies') {
+                wm.open(claudeBuddyListWindow());
               } else if (v == 'close') {
-                wm.close(kClaudeId);
+                wm.close(kClaudeWebId);
               }
             },
             itemBuilder: (_) => [
               PopupMenuItem(
                   value: 'sidebar', child: Text(_hideSidebar ? "Show the site's sidebar" : "Hide the site's sidebar")),
+              const PopupMenuItem(value: 'buddies', child: Text('Buddy List')),
               const PopupMenuItem(value: 'settings', child: Text('Settings')),
               const PopupMenuItem(value: 'close', child: Text('Close')),
             ],
           ),
         ]),
       ),
-      Expanded(child: WebViewWidget(controller: _web)),
+      Expanded(child: KeyedSubtree(key: _webBox, child: WebViewWidget(controller: _web))),
     ]);
   }
 }

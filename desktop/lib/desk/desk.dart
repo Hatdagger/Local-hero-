@@ -9,6 +9,7 @@ import '../app/app_state.dart';
 import '../oscar/bytes.dart';
 import 'aim_windows.dart';
 import 'browser.dart';
+import 'claude_aim.dart';
 import 'claude_window.dart';
 import 'desktop_icons.dart';
 import 'network.dart';
@@ -123,7 +124,7 @@ class Desk {
       case 'solitaire':
         return wm.open(solitaireWindow());
       case 'claude':
-        return wm.open(claudeWindow());
+        return wm.open(claudeBuddyListWindow());
       case 'network':
         return wm.open(networkWindow());
       case 'bluetooth':
@@ -176,7 +177,7 @@ class Desk {
   void openDisplay() => wm.open(displayPropertiesWindow());
   void openNotepad() => wm.open(notepadWindow());
   void openSolitaire() => wm.open(solitaireWindow());
-  void openClaude() => wm.open(claudeWindow());
+  void openClaude() => wm.open(claudeBuddyListWindow());
   void openUpdate() => wm.open(updateWindow());
   void openRun() => wm.open(runWindow(), at: Offset(12, wm.desk.height - 200));
   void openExplorer([String? path]) => wm.open(explorerWindow(path: path));
@@ -279,7 +280,7 @@ class Desk {
     if (a == _lastActive) return;
     _lastActive = a;
     // Take the keyboard back from a web page when another window comes up.
-    final web = a == kClaudeId || isBrowserWindow(a);
+    final web = a == kClaudeWebId || isBrowserWindow(a);
     if (!web) unawaited(DeskPlatform.focusDesktop());
     unawaited(DeskPlatform.setBrowserKeys(isBrowserWindow(a)));
     final key = (a != null && a.startsWith('aim:im:')) ? a.substring(7) : null;
