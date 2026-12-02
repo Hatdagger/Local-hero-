@@ -492,8 +492,8 @@ class _HistoryViewState extends State<_HistoryView> {
         final rows = <Widget>[];
         String? lastDay;
         for (var i = 0; i < items.length; i++) {
-          final (title, url, when) = items[i];
-          final day = _day(when);
+          final (title, url, at) = items[i];
+          final day = _day(at);
           if (day != lastDay) {
             lastDay = day;
             rows.add(Padding(
@@ -529,7 +529,7 @@ class _HistoryViewState extends State<_HistoryView> {
                       style: Xp.text.copyWith(color: sel ? Colors.white : null), overflow: TextOverflow.ellipsis),
                 ),
                 const SizedBox(width: 8),
-                Text('${when.hour % 12 == 0 ? 12 : when.hour % 12}:${when.minute.toString().padLeft(2, '0')} ${when.hour < 12 ? 'AM' : 'PM'}',
+                Text('${at.hour % 12 == 0 ? 12 : at.hour % 12}:${at.minute.toString().padLeft(2, '0')} ${at.hour < 12 ? 'AM' : 'PM'}',
                     style: (sel ? Xp.text.copyWith(color: Colors.white) : Xp.textGrey).copyWith(fontSize: 11)),
               ]),
             ),
