@@ -43,3 +43,12 @@ doesn't appear on the taskbar.
 ## Local Hero mini player
 A small always-on-top window that remote-controls Local Hero (artwork, title, play/pause,
 previous/next, seek). It needs notification access once ("ClassicDesk mini player").
+
+## Claude (AIM style)
+Buddy list: Up/Down to move, Left folds a group up, Right opens it (Right again steps into it),
+Enter opens a chat, F2 rename, Delete, Shift+F10 menu, Ctrl+N new chat, F5 refresh. Drag a group
+header onto another group to move it (or Ctrl+Up/Down); My Claude > Reset Group Order undoes it.
+IM windows: the bar above the typing box picks the model and effort (the choice sticks to that
+chat and becomes the default for new ones) and renames the chat (also F2). Claude's screen name
+shows what answered, e.g. "Claude (Opus 5.5 · High)". If claude.ai turns a setting down, the
+message is re-sent without it and the window says so.

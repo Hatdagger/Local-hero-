@@ -30,12 +30,15 @@ String claudeImId(String uuid) => 'claude:im:$uuid';
 // Data
 
 class ClaudeChat {
-  ClaudeChat({required this.uuid, required this.name, required this.updated, this.project, this.starred = false});
+  ClaudeChat({required this.uuid, required this.name, required this.updated, this.project, this.starred = false, this.model});
   final String uuid;
   String name;
   DateTime updated;
   String? project;
   bool starred;
+
+  /// The model claude.ai says this chat uses (may be unknown).
+  String? model;
 
   String get title => name.trim().isEmpty ? 'Untitled chat' : name;
 }
@@ -47,10 +50,58 @@ class ClaudeProject {
 }
 
 class ClaudeLine {
-  ClaudeLine({required this.mine, required this.text, this.uuid});
+  ClaudeLine({required this.mine, required this.text, this.uuid, this.tag});
   final bool mine;
   String text;
   final String? uuid;
+
+  /// Claude's screen name for this reply, e.g. "Claude (Opus 5.5 · High)".
+  String? tag;
+}
+
+// ----------------------------------------------------------------------
+// Models and effort
+
+class ClaudeModelChoice {
+  const ClaudeModelChoice(this.id, this.label);
+  final String id; // '' = whatever claude.ai picks
+  final String label;
+}
+
+const kClaudeModels = [
+  ClaudeModelChoice('', 'Default'),
+  ClaudeModelChoice('claude-opus-5-5', 'Opus 5.5'),
+  ClaudeModelChoice('claude-sonnet-5-5', 'Sonnet 5.5'),
+  ClaudeModelChoice('claude-haiku-5-5', 'Haiku 5.5'),
+  ClaudeModelChoice('claude-fable-5-2', 'Fable 5.2'),
+];
+
+const kClaudeEfforts = ['', 'low', 'medium', 'high'];
+
+/// "claude-sonnet-4-6" -> "Sonnet 4.6".
+String claudeModelLabel(String? id) {
+  if (id == null || id.isEmpty) return 'Default';
+  for (final m in kClaudeModels) {
+    if (m.id == id) return m.label;
+  }
+  final parts = id.replaceFirst('claude-', '').split('-').where((p) => p.isNotEmpty && p.length < 8).toList();
+  final words = parts.where((p) => int.tryParse(p) == null).toList();
+  final nums = parts.where((p) => int.tryParse(p) != null).toList();
+  if (words.isEmpty) return id;
+  final name = words.map((w) => w[0].toUpperCase() + w.substring(1)).join(' ');
+  return nums.isEmpty ? name : '$name ${nums.join('.')}';
+}
+
+String claudeEffortLabel(String? e) =>
+    (e == null || e.isEmpty) ? 'Default' : e[0].toUpperCase() + e.substring(1);
+
+/// Claude's screen name in an IM window.
+String claudeTag(String? model, String? effort) {
+  final parts = <String>[
+    if (model != null && model.isNotEmpty) claudeModelLabel(model),
+    if (effort != null && effort.isNotEmpty) claudeEffortLabel(effort),
+  ];
+  return parts.isEmpty ? 'Claude' : 'Claude (${parts.join(' \u00b7 ')})';
 }
 
 enum ClaudeLink { starting, ready, signedOut, failed }
@@ -75,9 +126,75 @@ class ClaudeApi extends ChangeNotifier {
   Set<String> archived = {};
   bool loading = false;
 
+  /// Model / effort picked for new chats, and per chat.
+  String defaultModel = '';
+  String defaultEffort = '';
+  Map<String, String> chatModel = {};
+  Map<String, String> chatEffort = {};
+
+  /// Screen names of replies sent from here (message uuid -> tag).
+  Map<String, String> lineTags = {};
+
+  /// Buddy-list group order the user dragged into place.
+  List<String> groupOrder = [];
+
+  static Map<String, String> _map(String? raw) {
+    if (raw == null) return {};
+    try {
+      return (jsonDecode(raw) as Map<String, dynamic>).map((k, v) => MapEntry(k, '$v'));
+    } catch (_) {
+      return {};
+    }
+  }
+
   Future<void> _load() async {
     final p = await SharedPreferences.getInstance();
     archived = (p.getStringList('claude.archived') ?? []).toSet();
+    groupOrder = p.getStringList('claude.groupOrder') ?? [];
+    defaultModel = p.getString('claude.model') ?? '';
+    defaultEffort = p.getString('claude.effort') ?? '';
+    chatModel = _map(p.getString('claude.chatModel'));
+    chatEffort = _map(p.getString('claude.chatEffort'));
+    lineTags = _map(p.getString('claude.lineTags'));
+    notifyListeners();
+  }
+
+  Future<void> _saveChoices() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('claude.model', defaultModel);
+    await p.setString('claude.effort', defaultEffort);
+    await p.setString('claude.chatModel', jsonEncode(chatModel));
+    await p.setString('claude.chatEffort', jsonEncode(chatEffort));
+  }
+
+  String modelFor(String uuid) => chatModel[uuid] ?? defaultModel;
+  String effortFor(String uuid) => chatEffort[uuid] ?? defaultEffort;
+
+  /// Also becomes the choice for new chats.
+  void setModel(String uuid, String model) {
+    chatModel[uuid] = model;
+    defaultModel = model;
+    unawaited(_saveChoices());
+    notifyListeners();
+  }
+
+  void setEffort(String uuid, String effort) {
+    chatEffort[uuid] = effort;
+    defaultEffort = effort;
+    unawaited(_saveChoices());
+    notifyListeners();
+  }
+
+  void tagLine(String messageUuid, String tag) {
+    lineTags[messageUuid] = tag;
+    if (lineTags.length > 2000) lineTags.remove(lineTags.keys.first);
+    unawaited(SharedPreferences.getInstance().then((p) => p.setString('claude.lineTags', jsonEncode(lineTags))));
+  }
+
+  void setGroupOrder(List<String> order) {
+    groupOrder = [...order];
+    unawaited(SharedPreferences.getInstance().then((p) => p.setStringList('claude.groupOrder', groupOrder)));
+    notifyListeners();
   }
 
   Future<void> _saveArchived() async {
@@ -189,6 +306,7 @@ class ClaudeApi extends ChangeNotifier {
             updated: DateTime.tryParse((c['updated_at'] as String?) ?? '') ?? DateTime(2000),
             project: (c['project_uuid'] as String?) ?? ((c['project'] as Map<String, dynamic>?)?['uuid'] as String?),
             starred: c['is_starred'] == true,
+            model: c['model'] as String?,
           ),
       ]..sort((a, b) => b.updated.compareTo(a.updated));
       link = ClaudeLink.ready;
@@ -278,17 +396,66 @@ class ClaudeApi extends ChangeNotifier {
       if (text.isEmpty) text = (m['text'] as String?) ?? '';
       final files = (m['attachments'] as List?)?.length ?? 0;
       if (files > 0) text = '$text\n[$files attachment${files == 1 ? '' : 's'}]'.trim();
-      out.add(ClaudeLine(mine: m['sender'] == 'human', text: text, uuid: m['uuid'] as String?));
+      final mid = m['uuid'] as String?;
+      final mine = m['sender'] == 'human';
+      String? tag;
+      if (!mine) {
+        tag = (mid == null ? null : lineTags[mid]) ??
+            ((m['model'] is String) ? claudeTag(m['model'] as String, null) : null) ??
+            ((j['model'] is String) ? claudeTag(j['model'] as String, null) : null);
+      }
+      out.add(ClaudeLine(mine: mine, text: text, uuid: mid, tag: tag));
     }
     final leaf = (j['current_leaf_message_uuid'] as String?) ?? (msgs.isEmpty ? null : msgs.last['uuid'] as String?);
     final name = (j['name'] as String?) ?? '';
     final c = chat(uuid);
     if (c != null && name.isNotEmpty) c.name = name;
+    if (c != null && j['model'] is String) c.model = j['model'] as String;
     return (out, leaf, name);
   }
 
-  /// Sends [text] and streams the reply. [onDelta] gets each new piece.
-  Future<void> send(String uuid, String text, String? parent, void Function(String delta) onDelta) async {
+  /// Sends [text] with the chosen [model] and [effort] ('' = default) and
+  /// streams the reply. If claude.ai turns down the effort or model setting,
+  /// it is sent again without it. Returns which settings were actually sent.
+  Future<({bool modelSent, bool effortSent})> send(
+      String uuid, String text, String? parent, String model, String effort, void Function(String delta) onDelta) async {
+    var useModel = model.isNotEmpty;
+    var useEffort = effort.isNotEmpty;
+    while (true) {
+      var gotText = false;
+      try {
+        await _stream(uuid, {
+          'prompt': text,
+          'parent_message_uuid': parent ?? '00000000-0000-4000-8000-000000000000',
+          'timezone': DateTime.now().timeZoneName,
+          'attachments': [],
+          'files': [],
+          'rendering_mode': 'messages',
+          if (useModel) 'model': model,
+          if (useEffort) 'effort': effort,
+        }, (d) {
+          gotText = true;
+          onDelta(d);
+        });
+        _touch(uuid);
+        return (modelSent: useModel, effortSent: useEffort);
+      } catch (e) {
+        final msg = '$e'.replaceFirst('Exception: ', '');
+        final turnedDown = !gotText && RegExp(r'^4(00|04|09|22)\b').hasMatch(msg);
+        if (turnedDown && useEffort) {
+          useEffort = false;
+          continue;
+        }
+        if (turnedDown && useModel) {
+          useModel = false;
+          continue;
+        }
+        rethrow;
+      }
+    }
+  }
+
+  Future<void> _stream(String uuid, Map<String, dynamic> request, void Function(String delta) onDelta) async {
     controller;
     await _ready.future;
     final id = _next++;
@@ -307,17 +474,9 @@ class ClaudeApi extends ChangeNotifier {
         }
       }
     };
-    final body = jsonEncode(jsonEncode({
-      'prompt': text,
-      'parent_message_uuid': parent ?? '00000000-0000-4000-8000-000000000000',
-      'timezone': DateTime.now().timeZoneName,
-      'attachments': [],
-      'files': [],
-      'rendering_mode': 'messages',
-    }));
+    final body = jsonEncode(jsonEncode(request));
     await _c!.runJavaScript(
         'window.__deskStream($id, ${jsonEncode('$_o/chat_conversations/$uuid/completion')}, $body)');
-    _touch(uuid);
     return done.future;
   }
 
@@ -529,11 +688,38 @@ class _ClaudeBuddyList extends StatefulWidget {
   State<_ClaudeBuddyList> createState() => _ClaudeBuddyListState();
 }
 
+class _Group {
+  _Group(this.id, this.label, this.list, {this.project, this.dim = false, this.always = false});
+  final String id;
+  final String label;
+  final List<ClaudeChat> list;
+  final String? project;
+  final bool dim;
+  final bool always;
+  bool get shown => always || list.isNotEmpty;
+}
+
+/// One line of the buddy list: a group header, or a chat inside a group.
+class _Row {
+  _Row.group(this.g) : chat = null;
+  _Row.chat(this.g, this.chat);
+  final _Group g;
+  final ClaudeChat? chat;
+  String get key => chat == null ? 'g:${g.id}' : 'c:${chat!.uuid}';
+}
+
 class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
   final api = ClaudeApi.instance;
-  String? _selected;
+  String? _sel; // row key: 'g:<group>' or 'c:<chat uuid>'
   final Set<String> _collapsed = {'__archived__'};
   Timer? _poll;
+  final _listFocus = FocusNode(debugLabel: 'Claude buddy list');
+  final _selRowKey = GlobalKey();
+  String? _dropTarget;
+
+  // Rebuilt on every build; keyboard handling walks these.
+  List<_Row> _rows = [];
+  List<_Group> _groups = [];
 
   @override
   void initState() {
@@ -548,6 +734,7 @@ class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
   void dispose() {
     _poll?.cancel();
     api.removeListener(_repaint);
+    _listFocus.dispose();
     super.dispose();
   }
 
@@ -555,72 +742,13 @@ class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
     if (mounted) setState(() {});
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final wm = context.read<WindowManager>();
-    final rows = <Widget>[];
+  ClaudeChat? get _selectedChat => (_sel != null && _sel!.startsWith('c:')) ? api.chat(_sel!.substring(2)) : null;
 
-    Widget header(String id, String label, int n, {String? project}) {
-      final open = !_collapsed.contains(id);
-      void menu(Offset at) => xpPopup(context, at, [
-            XpPopupItem(open ? 'Collapse Group' : 'Expand Group',
-                () => setState(() => open ? _collapsed.add(id) : _collapsed.remove(id))),
-            if (id != '__archived__')
-              XpPopupItem(project == null ? 'New Chat' : 'New Chat in "$label"', () => newClaudeChat(context, project: project)),
-            if (project != null)
-              XpPopupItem('Open Project as Web Page', () => wm.open(claudeWebWindow(path: '/project/$project'))),
-          ]);
-      return GestureDetector(
-        onTap: () => setState(() => open ? _collapsed.add(id) : _collapsed.remove(id)),
-        onSecondaryTapUp: (d) => menu(d.globalPosition),
-        onLongPressStart: (d) => menu(d.globalPosition),
-        child: Container(
-          color: Colors.transparent,
-          padding: const EdgeInsets.fromLTRB(2, 4, 2, 2),
-          child: Row(children: [
-            Icon(open ? Icons.arrow_drop_down : Icons.arrow_right, size: 18),
-            Expanded(child: Text('$label ($n)', style: Xp.textBold, overflow: TextOverflow.ellipsis)),
-          ]),
-        ),
-      );
-    }
+  // ---------------------------------------------------------------- groups
 
-    Widget buddy(ClaudeChat c, {bool dim = false}) {
-      final sel = _selected == c.uuid;
-      var style = dim ? Xp.textGrey : Xp.text;
-      if (sel) style = style.copyWith(color: Colors.white);
-      final open = wm.byId(claudeImId(c.uuid)) != null;
-      void menu(Offset at) {
-        setState(() => _selected = c.uuid);
-        xpPopup(context, at, chatMenuItems(context, c));
-      }
-
-      return GestureDetector(
-        onTap: () => setState(() => _selected = c.uuid),
-        onDoubleTap: () => openClaudeIm(wm, c),
-        onSecondaryTapUp: (d) => menu(d.globalPosition),
-        onLongPressStart: (d) => menu(d.globalPosition),
-        child: Container(
-          color: sel ? Xp.selection : Colors.transparent,
-          padding: const EdgeInsets.fromLTRB(22, 2, 4, 2),
-          child: Row(children: [
-            if (c.starred) Icon(Icons.star, size: 13, color: sel ? Colors.white : const Color(0xFFE0A000)),
-            if (c.starred) const SizedBox(width: 3),
-            Expanded(child: Text(c.title, style: style, overflow: TextOverflow.ellipsis)),
-            if (open) Icon(Icons.chat, size: 13, color: sel ? Colors.white : Xp.selection),
-          ]),
-        ),
-      );
-    }
-
-    void group(String id, String label, List<ClaudeChat> list, {String? project, bool dim = false, bool always = false}) {
-      if (list.isEmpty && !always) return;
-      rows.add(header(id, label, list.length, project: project));
-      if (!_collapsed.contains(id)) rows.addAll(list.map((c) => buddy(c, dim: dim)));
-    }
-
+  List<_Group> _buildGroups() {
     final live = api.chats.where((c) => !api.archived.contains(c.uuid)).toList();
-    group('__starred__', 'Starred', live.where((c) => c.starred).toList());
+    final def = <_Group>[_Group('__starred__', 'Starred', live.where((c) => c.starred).toList())];
     // Projects, the one with the newest chat first.
     final byProject = <String, List<ClaudeChat>>{};
     for (final c in live) {
@@ -630,22 +758,311 @@ class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
     DateTime newest(ClaudeProject p) => byProject[p.uuid]?.first.updated ?? DateTime(1990);
     projs.sort((a, b) => newest(b).compareTo(newest(a)));
     for (final p in projs) {
-      group('p:${p.uuid}', p.name, byProject[p.uuid] ?? const [], project: p.uuid, always: true);
+      def.add(_Group('p:${p.uuid}', p.name, byProject[p.uuid] ?? const [], project: p.uuid, always: true));
     }
     final known = api.projects.map((p) => p.uuid).toSet();
-    group('__chats__', 'Chats', live.where((c) => !c.starred && (c.project == null || !known.contains(c.project))).toList(),
-        always: true);
-    group('__archived__', 'Archived', api.chats.where((c) => api.archived.contains(c.uuid)).toList(), dim: true);
+    def.add(_Group('__chats__', 'Chats',
+        live.where((c) => !c.starred && (c.project == null || !known.contains(c.project))).toList(),
+        always: true));
+    def.add(_Group('__archived__', 'Archived', api.chats.where((c) => api.archived.contains(c.uuid)).toList(), dim: true));
 
-    final ClaudeChat? selected = _selected == null ? null : api.chat(_selected!);
+    // Apply the order the user dragged groups into. Groups that are new since
+    // then keep their usual spot.
+    final saved = api.groupOrder;
+    if (saved.isEmpty) return def;
+    final byId = {for (final g in def) g.id: g};
+    final out = <_Group>[for (final id in saved) if (byId.containsKey(id)) byId[id]!];
+    for (var i = 0; i < def.length; i++) {
+      if (!out.contains(def[i])) out.insert(math.min(i, out.length), def[i]);
+    }
+    return out;
+  }
+
+  /// Puts group [id] where [target] is (after it when moving down, before it
+  /// when moving up), and remembers the order.
+  void _moveGroup(String id, String target) {
+    if (id == target) return;
+    final order = _groups.map((g) => g.id).toList();
+    final from = order.indexOf(id);
+    final to = order.indexOf(target);
+    if (from < 0 || to < 0) return;
+    order.removeAt(from);
+    final t = order.indexOf(target);
+    order.insert(from < to ? t + 1 : t, id);
+    api.setGroupOrder(order);
+  }
+
+  void _moveGroupStep(String id, int dir) {
+    final shown = _groups.where((g) => g.shown).toList();
+    final i = shown.indexWhere((g) => g.id == id);
+    final j = i + dir;
+    if (i < 0 || j < 0 || j >= shown.length) return;
+    _moveGroup(id, shown[j].id);
+    _reveal(dir > 0);
+  }
+
+  void _toggle(String id) => setState(() => _collapsed.contains(id) ? _collapsed.remove(id) : _collapsed.add(id));
+
+  // ---------------------------------------------------------------- keyboard
+
+  void _select(String key, {bool down = true}) {
+    setState(() => _sel = key);
+    _reveal(down);
+  }
+
+  void _reveal(bool down) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _selRowKey.currentContext;
+      if (ctx == null) return;
+      Scrollable.ensureVisible(ctx,
+          alignmentPolicy:
+              down ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd : ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+    });
+  }
+
+  void _menuForSelected() {
+    final ctx = _selRowKey.currentContext;
+    final box = ctx?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached) return;
+    final at = box.localToGlobal(Offset(24, box.size.height));
+    final row = _rows.firstWhere((r) => r.key == _sel, orElse: () => _rows.first);
+    if (row.chat != null) {
+      xpPopup(context, at, chatMenuItems(context, row.chat!));
+    } else {
+      xpPopup(context, at, _groupMenu(row.g));
+    }
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    if (_rows.isEmpty) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final hw = HardwareKeyboard.instance;
+    var i = _rows.indexWhere((r) => r.key == _sel);
+    final row = i < 0 ? null : _rows[i];
+
+    if (hw.isAltPressed || hw.isMetaPressed) return KeyEventResult.ignored;
+
+    // Ctrl+Up / Ctrl+Down move the selected group.
+    if (hw.isControlPressed && (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown)) {
+      if (row != null) _moveGroupStep(row.g.id, k == LogicalKeyboardKey.arrowDown ? 1 : -1);
+      return KeyEventResult.handled;
+    }
+    if (hw.isControlPressed && k == LogicalKeyboardKey.keyN) {
+      newClaudeChat(context, project: row?.g.project);
+      return KeyEventResult.handled;
+    }
+
+    if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.arrowUp) {
+      final down = k == LogicalKeyboardKey.arrowDown;
+      i = i < 0 ? 0 : math.max(0, math.min(_rows.length - 1, i + (down ? 1 : -1)));
+      _select(_rows[i].key, down: down);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.pageDown || k == LogicalKeyboardKey.pageUp) {
+      final down = k == LogicalKeyboardKey.pageDown;
+      i = math.max(0, math.min(_rows.length - 1, (i < 0 ? 0 : i) + (down ? 12 : -12)));
+      _select(_rows[i].key, down: down);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.home) {
+      _select(_rows.first.key, down: false);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.end) {
+      _select(_rows.last.key);
+      return KeyEventResult.handled;
+    }
+    if (row == null) {
+      if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) {
+        _select(_rows.first.key, down: false);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+
+    // Left folds the group up (from a chat too, landing on its group);
+    // Right opens it, and a second Right steps into its first chat.
+    if (k == LogicalKeyboardKey.arrowLeft) {
+      setState(() => _collapsed.add(row.g.id));
+      _select('g:${row.g.id}', down: false);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowRight) {
+      if (row.chat == null) {
+        if (_collapsed.contains(row.g.id)) {
+          setState(() => _collapsed.remove(row.g.id));
+        } else if (row.g.list.isNotEmpty) {
+          _select('c:${row.g.list.first.uuid}');
+        }
+      }
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.space) {
+      if (row.chat != null) {
+        openClaudeIm(context.read<WindowManager>(), row.chat!);
+      } else {
+        _toggle(row.g.id);
+      }
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.f2 && row.chat != null) {
+      renameChat(context, row.chat!);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.delete && row.chat != null) {
+      deleteChat(context, row.chat!);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.contextMenu || (k == LogicalKeyboardKey.f10 && hw.isShiftPressed)) {
+      _menuForSelected();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  // ---------------------------------------------------------------- rows
+
+  List<XpPopupItem> _groupMenu(_Group g) {
+    final wm = context.read<WindowManager>();
+    final open = !_collapsed.contains(g.id);
+    return [
+      XpPopupItem(open ? 'Collapse Group' : 'Expand Group', () => _toggle(g.id)),
+      if (g.id != '__archived__')
+        XpPopupItem(g.project == null ? 'New Chat' : 'New Chat in "${g.label}"', () => newClaudeChat(context, project: g.project)),
+      if (g.project != null) XpPopupItem('Open Project as Web Page', () => wm.open(claudeWebWindow(path: '/project/${g.project}'))),
+      const XpPopupItem.sep(),
+      XpPopupItem('Move Group Up', () => _moveGroupStep(g.id, -1)),
+      XpPopupItem('Move Group Down', () => _moveGroupStep(g.id, 1)),
+      if (api.groupOrder.isNotEmpty) XpPopupItem('Reset Group Order', () => api.setGroupOrder(const [])),
+    ];
+  }
+
+  Widget _headerRow(_Group g) {
+    final key = 'g:${g.id}';
+    final sel = _sel == key;
+    final open = !_collapsed.contains(g.id);
+    final style = sel ? Xp.textBold.copyWith(color: Colors.white) : Xp.textBold;
+
+    Widget line({bool feedback = false}) => Container(
+          key: (sel && !feedback) ? _selRowKey : null,
+          color: feedback ? Xp.menuBlue : (sel ? Xp.selection : Colors.transparent),
+          padding: const EdgeInsets.fromLTRB(2, 4, 2, 2),
+          child: Row(mainAxisSize: feedback ? MainAxisSize.min : MainAxisSize.max, children: [
+            Icon(open ? Icons.arrow_drop_down : Icons.arrow_right, size: 18, color: sel && !feedback ? Colors.white : null),
+            if (feedback)
+              Text('${g.label} (${g.list.length})', style: Xp.textBold)
+            else
+              Expanded(child: Text('${g.label} (${g.list.length})', style: style, overflow: TextOverflow.ellipsis)),
+          ]),
+        );
+
+    void menu(Offset at) {
+      _listFocus.requestFocus();
+      setState(() => _sel = key);
+      xpPopup(context, at, _groupMenu(g));
+    }
+
+    return DragTarget<String>(
+      onWillAcceptWithDetails: (d) {
+        final ok = d.data != g.id;
+        if (ok) setState(() => _dropTarget = g.id);
+        return ok;
+      },
+      onLeave: (_) => setState(() => _dropTarget = null),
+      onAcceptWithDetails: (d) {
+        setState(() => _dropTarget = null);
+        _moveGroup(d.data, g.id);
+        _select('g:${d.data}');
+      },
+      builder: (context, _, __) => Container(
+        decoration: _dropTarget == g.id
+            ? const BoxDecoration(border: Border(top: BorderSide(color: Xp.selection, width: 2), bottom: BorderSide(color: Xp.selection, width: 2)))
+            : null,
+        child: Draggable<String>(
+          data: g.id,
+          dragAnchorStrategy: pointerDragAnchorStrategy,
+          feedback: Material(
+            elevation: 3,
+            child: Opacity(opacity: 0.85, child: line(feedback: true)),
+          ),
+          childWhenDragging: Opacity(opacity: 0.4, child: line()),
+          onDragStarted: () {
+            _listFocus.requestFocus();
+            setState(() => _sel = key);
+          },
+          child: GestureDetector(
+            onTap: () {
+              _listFocus.requestFocus();
+              setState(() => _sel = key);
+              _toggle(g.id);
+            },
+            onSecondaryTapUp: (d) => menu(d.globalPosition),
+            onLongPressStart: (d) => menu(d.globalPosition),
+            child: line(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _chatRow(_Group g, ClaudeChat c, WindowManager wm) {
+    final key = 'c:${c.uuid}';
+    final sel = _sel == key;
+    var style = g.dim ? Xp.textGrey : Xp.text;
+    if (sel) style = style.copyWith(color: Colors.white);
+    final open = wm.byId(claudeImId(c.uuid)) != null;
+    void menu(Offset at) {
+      _listFocus.requestFocus();
+      setState(() => _sel = key);
+      xpPopup(context, at, chatMenuItems(context, c));
+    }
+
+    return GestureDetector(
+      onTap: () {
+        _listFocus.requestFocus();
+        setState(() => _sel = key);
+      },
+      onDoubleTap: () => openClaudeIm(wm, c),
+      onSecondaryTapUp: (d) => menu(d.globalPosition),
+      onLongPressStart: (d) => menu(d.globalPosition),
+      child: Container(
+        key: sel ? _selRowKey : null,
+        color: sel ? Xp.selection : Colors.transparent,
+        padding: const EdgeInsets.fromLTRB(22, 2, 4, 2),
+        child: Row(children: [
+          if (c.starred) Icon(Icons.star, size: 13, color: sel ? Colors.white : const Color(0xFFE0A000)),
+          if (c.starred) const SizedBox(width: 3),
+          Expanded(child: Text(c.title, style: style, overflow: TextOverflow.ellipsis)),
+          if (open) Icon(Icons.chat, size: 13, color: sel ? Colors.white : Xp.selection),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wm = context.read<WindowManager>();
+    _groups = _buildGroups();
+    _rows = [
+      for (final g in _groups)
+        if (g.shown) ...[
+          _Row.group(g),
+          if (!_collapsed.contains(g.id)) for (final c in g.list) _Row.chat(g, c),
+        ],
+    ];
+    if (_sel != null && !_rows.any((r) => r.key == _sel)) _sel = null;
+    final selected = _selectedChat;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       XpMenuBar(menus: [
         (
           'My Claude',
           [
-            MenuBarEntry('New Chat', () => newClaudeChat(context)),
+            MenuBarEntry('New Chat', () => newClaudeChat(context), shortcut: 'Ctrl+N'),
             MenuBarEntry('Refresh List', () => api.refresh(), shortcut: 'F5'),
+            const MenuBarEntry.separator(),
+            MenuBarEntry('Reset Group Order', api.groupOrder.isEmpty ? null : () => api.setGroupOrder(const [])),
             const MenuBarEntry.separator(),
             MenuBarEntry('Open claude.ai (Full Site)', () => wm.open(claudeWebWindow())),
             MenuBarEntry('Sign In...', () => wm.open(claudeWebWindow(path: '/login'))),
@@ -715,7 +1132,14 @@ class _ClaudeBuddyListState extends State<_ClaudeBuddyList> {
                 )
               : CallbackShortcuts(
                   bindings: {const SingleActivator(LogicalKeyboardKey.f5): () => api.refresh()},
-                  child: Focus(autofocus: true, child: ListView(children: rows)),
+                  child: Focus(
+                    focusNode: _listFocus,
+                    autofocus: true,
+                    onKeyEvent: _onKey,
+                    child: ListView(children: [
+                      for (final r in _rows) r.chat == null ? _headerRow(r.g) : _chatRow(r.g, r.chat!, wm),
+                    ]),
+                  ),
                 ),
         ),
       ),
@@ -762,6 +1186,7 @@ class _ClaudeImState extends State<_ClaudeIm> {
   bool _loading = true;
   bool _replying = false;
   String? _error;
+  String? _note;
   bool _web = false;
   WebViewController? _webC;
   final _webBox = GlobalKey();
@@ -786,7 +1211,7 @@ class _ClaudeImState extends State<_ClaudeIm> {
   ClaudeChat get _chat =>
       api.chat(widget.uuid) ?? ClaudeChat(uuid: widget.uuid, name: '', updated: DateTime.now());
 
-  Future<void> _reload() async {
+  Future<void> _reload({String? tagLast}) async {
     setState(() {
       _loading = true;
       _error = null;
@@ -794,6 +1219,17 @@ class _ClaudeImState extends State<_ClaudeIm> {
     try {
       final (lines, leaf, name) = await api.messages(widget.uuid);
       if (!mounted) return;
+      // Remember who answered the reply that just came in.
+      if (tagLast != null) {
+        for (final l in lines.reversed) {
+          if (l.mine) break;
+          if (l.uuid != null) {
+            api.tagLine(l.uuid!, tagLast);
+            l.tag = tagLast;
+            break;
+          }
+        }
+      }
       setState(() {
         _lines = lines;
         _leaf = leaf;
@@ -817,22 +1253,36 @@ class _ClaudeImState extends State<_ClaudeIm> {
     final text = _input.text.trim();
     if (text.isEmpty || _replying) return;
     _input.clear();
-    final reply = ClaudeLine(mine: false, text: '');
+    final model = api.modelFor(widget.uuid);
+    final effort = api.effortFor(widget.uuid);
+    final reply = ClaudeLine(mine: false, text: '', tag: claudeTag(model.isEmpty ? _chat.model : model, effort));
     setState(() {
       _lines.add(ClaudeLine(mine: true, text: text));
       _lines.add(reply);
       _replying = true;
       _error = null;
+      _note = null;
     });
     _toBottom();
     try {
-      await api.send(widget.uuid, text, _leaf, (d) {
+      final sent = await api.send(widget.uuid, text, _leaf, model, effort, (d) {
         if (!mounted) return;
         setState(() => reply.text += d);
         _toBottom();
       });
+      final tag = claudeTag(sent.modelSent ? model : _chat.model, sent.effortSent ? effort : null);
+      if (mounted) {
+        setState(() {
+          reply.tag = tag;
+          if (model.isNotEmpty && !sent.modelSent) {
+            _note = 'claude.ai turned down ${claudeModelLabel(model)}, so it answered with its default.';
+          } else if (effort.isNotEmpty && !sent.effortSent) {
+            _note = 'claude.ai turned down the effort setting, so it was sent without it.';
+          }
+        });
+      }
       // Get the real message ids (and the title Claude gave a new chat).
-      await _reload();
+      await _reload(tagLast: tag);
       unawaited(api.refresh());
     } catch (e) {
       if (mounted) {
@@ -891,7 +1341,7 @@ class _ClaudeImState extends State<_ClaudeIm> {
     ]);
   }
 
-  String _allText() => _lines.map((l) => '${l.mine ? 'You' : 'Claude'}: ${l.text}').join('\n\n');
+  String _allText() => _lines.map((l) => '${l.mine ? 'You' : (l.tag ?? 'Claude')}: ${l.text}').join('\n\n');
 
   @override
   Widget build(BuildContext context) {
@@ -972,6 +1422,7 @@ class _ClaudeImState extends State<_ClaudeIm> {
         const SingleActivator(LogicalKeyboardKey.f5): _reload,
         const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
             newClaudeChat(context, project: _chat.project),
+        const SingleActivator(LogicalKeyboardKey.f2): () => renameChat(context, _chat),
       },
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Expanded(
@@ -990,18 +1441,7 @@ class _ClaudeImState extends State<_ClaudeIm> {
                   ),
           ),
         ),
-        SizedBox(
-          height: 18,
-          child: Text(
-            _error != null
-                ? 'Problem: $_error'
-                : _replying
-                    ? 'Claude is typing...'
-                    : '',
-            style: Xp.text.copyWith(fontSize: 11, color: _error != null ? const Color(0xFFAA0000) : const Color(0xFF606060)),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
+        _toolbar(),
         Focus(
           onKeyEvent: (node, e) {
             if (e is KeyDownEvent &&
@@ -1036,16 +1476,130 @@ class _ClaudeImState extends State<_ClaudeIm> {
     );
   }
 
+  /// The strip between the conversation and the typing box, like AIM's
+  /// font bar: model, effort, rename, and the typing / problem notice.
+  Widget _toolbar() {
+    final model = api.modelFor(widget.uuid);
+    final effort = api.effortFor(widget.uuid);
+    final status = _error != null
+        ? 'Problem: $_error'
+        : _replying
+            ? 'Claude is typing...'
+            : (_note ?? '');
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+      decoration: const BoxDecoration(
+        color: Xp.face,
+        border: Border(
+          top: BorderSide(color: Colors.white),
+          bottom: BorderSide(color: Color(0xFFACA899)),
+        ),
+      ),
+      child: Row(children: [
+        Flexible(
+          flex: 3,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+        _ToolButton(
+          icon: Icons.memory,
+          label: 'Model: ${claudeModelLabel(model)}',
+          dropdown: true,
+          onPressed: (at) => xpPopup(context, at, [
+            for (final m in kClaudeModels)
+              XpPopupItem('${m.id == model ? '\u2713 ' : '     '}${m.label}', () => setState(() => api.setModel(widget.uuid, m.id)),
+                  bold: m.id == model),
+          ]),
+        ),
+        _ToolButton(
+          icon: Icons.speed,
+          label: 'Effort: ${claudeEffortLabel(effort)}',
+          dropdown: true,
+          onPressed: (at) => xpPopup(context, at, [
+            for (final e in kClaudeEfforts)
+              XpPopupItem('${e == effort ? '\u2713 ' : '     '}${claudeEffortLabel(e)}',
+                  () => setState(() => api.setEffort(widget.uuid, e)),
+                  bold: e == effort),
+          ]),
+        ),
+        _ToolButton(icon: Icons.edit, label: 'Rename', onPressed: (_) => renameChat(context, _chat)),
+            ]),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          flex: 2,
+          child: Text(
+            status,
+            textAlign: TextAlign.right,
+            style: Xp.text.copyWith(fontSize: 11, color: _error != null ? const Color(0xFFAA0000) : const Color(0xFF606060)),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ]),
+    );
+  }
+
   Widget _line(ClaudeLine l) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Text.rich(TextSpan(style: Xp.text, children: [
         TextSpan(
-          text: l.mine ? 'You: ' : 'Claude: ',
+          text: l.mine ? 'You: ' : '${l.tag ?? 'Claude'}: ',
           style: TextStyle(color: l.mine ? Xp.imMine : Xp.imTheirs, fontWeight: FontWeight.bold),
         ),
         TextSpan(text: l.text.isEmpty && !l.mine ? '...' : l.text),
       ])),
+    );
+  }
+}
+
+/// A flat toolbar button that lights up under the mouse, XP style.
+class _ToolButton extends StatefulWidget {
+  const _ToolButton({required this.icon, required this.label, required this.onPressed, this.dropdown = false});
+  final IconData icon;
+  final String label;
+  final bool dropdown;
+
+  /// Gets the point just under the button's left edge, for drop-down menus.
+  final void Function(Offset below) onPressed;
+
+  @override
+  State<_ToolButton> createState() => _ToolButtonState();
+}
+
+class _ToolButtonState extends State<_ToolButton> {
+  bool _hover = false;
+
+  void _press() {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    widget.onPressed(box.localToGlobal(Offset(0, box.size.height)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: _press,
+        child: Container(
+          margin: const EdgeInsets.only(right: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          decoration: BoxDecoration(
+            color: _hover ? const Color(0xFFC1D2EE) : Colors.transparent,
+            border: Border.all(color: _hover ? Xp.selection : Colors.transparent),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(widget.icon, size: 14, color: const Color(0xFF404040)),
+            const SizedBox(width: 3),
+            Text(widget.label, style: Xp.text.copyWith(fontSize: 12)),
+            if (widget.dropdown) const Icon(Icons.arrow_drop_down, size: 14),
+          ]),
+        ),
+      ),
     );
   }
 }
