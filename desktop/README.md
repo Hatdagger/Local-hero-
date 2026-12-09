@@ -31,7 +31,8 @@ touch, mouse or keys (not while a video plays); any key, click or mouse movement
 - Picture Slideshow: pick a folder of your pictures, seconds per picture, shuffle, and optional
   music (one song or a folder).
 - Clock, Music & Clips: a big clock and a song (or folder) playing, taking turns with short muted
-  clips cut from the videos in a folder you pick (seconds per turn is adjustable).
+  clips cut from the videos in a folder you pick (seconds per turn is adjustable). An optional
+  night clips folder is used between the night hours (default 10 PM to 6 AM).
 "On resume, show the Welcome screen" locks when it ends. The tablet's own screen timeout must
 be longer than the wait.
 

@@ -37,4 +37,19 @@ void main() {
     expect(filesIn('/nope/missing', {'.mp4'}), isEmpty);
     d.deleteSync(recursive: true);
   });
+
+  test('night hours wrap past midnight', () {
+    final s = ScreenSaver.instance
+      ..nightFrom = 22
+      ..nightTo = 6;
+    expect(s.isNight(23), isTrue);
+    expect(s.isNight(3), isTrue);
+    expect(s.isNight(6), isFalse);
+    expect(s.isNight(12), isFalse);
+    s
+      ..nightFrom = 1
+      ..nightTo = 5;
+    expect(s.isNight(2), isTrue);
+    expect(s.isNight(23), isFalse);
+  });
 }

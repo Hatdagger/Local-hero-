@@ -75,6 +75,9 @@ class ScreenSaver extends ChangeNotifier {
   // Clock, music & clips
   String clockMusic = ''; // a file or a folder
   String clipsDir = '';
+  String nightClipsDir = ''; // optional: used between nightFrom and nightTo
+  int nightFrom = 22;
+  int nightTo = 6;
   int clipSeconds = 5;
   bool clock24h = false;
 
@@ -97,6 +100,9 @@ class ScreenSaver extends ChangeNotifier {
     slideMusic = p.getString('saver.slideMusic') ?? '';
     clockMusic = p.getString('saver.clockMusic') ?? '';
     clipsDir = p.getString('saver.clipsDir') ?? '';
+    nightClipsDir = p.getString('saver.nightDir') ?? '';
+    nightFrom = (p.getInt('saver.nightFrom') ?? 22).clamp(0, 23);
+    nightTo = (p.getInt('saver.nightTo') ?? 6).clamp(0, 23);
     clipSeconds = (p.getInt('saver.clipSec') ?? 5).clamp(2, 30);
     clock24h = p.getBool('saver.24h') ?? false;
   }
@@ -114,11 +120,18 @@ class ScreenSaver extends ChangeNotifier {
     await p.setString('saver.slideMusic', slideMusic);
     await p.setString('saver.clockMusic', clockMusic);
     await p.setString('saver.clipsDir', clipsDir);
+    await p.setString('saver.nightDir', nightClipsDir);
+    await p.setInt('saver.nightFrom', nightFrom);
+    await p.setInt('saver.nightTo', nightTo);
     await p.setInt('saver.clipSec', clipSeconds);
     await p.setBool('saver.24h', clock24h);
     notifyListeners();
     poke();
   }
+
+  /// Night time for the night clips (the hours can wrap past midnight).
+  bool isNight(int hour) =>
+      nightFrom <= nightTo ? hour >= nightFrom && hour < nightTo : hour >= nightFrom || hour < nightTo;
 
   /// Starts watching for the user going idle.
   void start() {
@@ -446,6 +459,7 @@ class _ClockClipsState extends State<_ClockClips> {
   final _s = ScreenSaver.instance;
   final _rnd = Random();
   late final List<String> _clips;
+  late final List<String> _nightClips;
   late final _SaverMusic _music;
   Timer? _tick;
   Timer? _turn;
@@ -458,6 +472,7 @@ class _ClockClipsState extends State<_ClockClips> {
   void initState() {
     super.initState();
     _clips = filesIn(_s.clipsDir, _videoExt).toList()..shuffle(_rnd);
+    _nightClips = filesIn(_s.nightClipsDir, _videoExt).toList()..shuffle(_rnd);
     _music = _SaverMusic(_s.clockMusic);
     unawaited(_music.start());
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) {
@@ -469,7 +484,7 @@ class _ClockClipsState extends State<_ClockClips> {
 
   void _scheduleTurn() {
     _turn?.cancel();
-    if (_clips.isEmpty) return;
+    if (_clips.isEmpty && _nightClips.isEmpty) return;
     _turn = Timer(Duration(seconds: _s.clipSeconds), () async {
       if (!mounted) return;
       if (_showClip) {
@@ -485,7 +500,9 @@ class _ClockClipsState extends State<_ClockClips> {
   }
 
   Future<void> _playClip() async {
-    final path = _clips[_next % _clips.length];
+    final night = _nightClips.isNotEmpty && (_clips.isEmpty || _s.isNight(DateTime.now().hour));
+    final list = night ? _nightClips : _clips;
+    final path = list[_next % list.length];
     _next++;
     final c = VideoPlayerController.file(File(path), videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
     try {
@@ -736,6 +753,22 @@ class _SaverSettingsState extends State<_SaverSettings> {
                 }),
             XpButton(label: 'None', minWidth: 40, onPressed: () => _set(() => _s.clipsDir = '')),
           ]),
+          _pathRow('Night clips folder (optional):', _s.nightClipsDir, 'None', [
+            XpButton(
+                label: 'Browse...',
+                onPressed: () async {
+                  final d = await _pickFolder();
+                  if (d != null) _set(() => _s.nightClipsDir = d);
+                }),
+            XpButton(label: 'None', minWidth: 40, onPressed: () => _set(() => _s.nightClipsDir = '')),
+          ]),
+          if (_s.nightClipsDir.isNotEmpty) ...[
+            Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 4, children: [
+              _stepper('Night from', _s.nightFrom, 0, 23, (v) => _set(() => _s.nightFrom = v), unit: ':00'),
+              _stepper('to', _s.nightTo, 0, 23, (v) => _set(() => _s.nightTo = v), unit: ':00'),
+            ]),
+            const SizedBox(height: 6),
+          ],
           _stepper('Clock and clips take turns every', _s.clipSeconds, 2, 30, (v) => _set(() => _s.clipSeconds = v),
               unit: 's'),
           const SizedBox(height: 6),
