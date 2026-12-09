@@ -24,6 +24,17 @@ Click your picture at the top of the Start menu (or Run `users`) to change the n
 picture, add a password and hint, or turn off the start-up / screen-off lock. "Turn off
 ClassicDesk" on that screen shuts down or restarts.
 
+## Screen saver
+Display Properties > Screen Saver... (or Run `screensaver`). Starts after the wait time with no
+touch, mouse or keys (not while a video plays); any key, click or mouse movement ends it.
+- Starfield: speed and how many stars.
+- Picture Slideshow: pick a folder of your pictures, seconds per picture, shuffle, and optional
+  music (one song or a folder).
+- Clock, Music & Clips: a big clock and a song (or folder) playing, taking turns with short muted
+  clips cut from the videos in a folder you pick (seconds per turn is adjustable).
+"On resume, show the Welcome screen" locks when it ends. The tablet's own screen timeout must
+be longer than the wait.
+
 ## Shortcuts
 Win+L (lock), Alt+Tab, Alt+Shift+Tab, Alt+Space (window menu: R/M/S/N/X/C, arrows + Enter when moving or
 sizing), Alt+F4, Win (Start), Win+M, Shift+Win+M, Win+D, Win+R (Run), Win+E (My Computer).

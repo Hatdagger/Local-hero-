@@ -13,6 +13,7 @@ import 'lock_screen.dart';
 import 'media_player.dart' show FullScreenVideo;
 import 'network.dart';
 import 'platform.dart';
+import 'screensaver.dart';
 import 'updater.dart';
 import 'wallpaper.dart';
 import 'window_manager.dart';
@@ -55,9 +56,16 @@ class _DesktopShellState extends State<DesktopShell> {
     final wp = context.watch<WallpaperSettings>();
     final desk = context.read<Desk>();
 
+    final saver = ScreenSaver.instance;
     return Material(
       type: MaterialType.transparency,
-      child: LayoutBuilder(builder: (context, box) {
+      child: Listener(
+        // Any touch, click or mouse movement counts as "still here" for the screen saver.
+        onPointerDown: (_) => saver.poke(),
+        onPointerHover: (_) => saver.poke(),
+        onPointerMove: (_) => saver.poke(),
+        onPointerSignal: (_) => saver.poke(),
+        child: LayoutBuilder(builder: (context, box) {
         wm.desk = Size(box.maxWidth, box.maxHeight - kTaskbarHeight);
         final area = wm.workArea;
         return Stack(children: [
@@ -116,8 +124,11 @@ class _DesktopShellState extends State<DesktopShell> {
           const Positioned.fill(child: FullScreenVideo()),
           // Welcome screen (locked), over everything
           Positioned.fill(child: LockScreen(onTurnOff: (restart) => desk.turnOff(restart: restart))),
+          // Screen saver, over even that
+          const Positioned.fill(child: ScreenSaverLayer()),
         ]);
       }),
+      ),
     );
   }
 

@@ -54,6 +54,13 @@ class DeskPlatform {
     });
   }
 
+  /// Keeps the screen from going off (while a screen saver runs).
+  static Future<void> keepScreenOn(bool on) async {
+    try {
+      await _ch.invokeMethod('keepScreenOn', {'on': on});
+    } catch (_) {}
+  }
+
   /// Gives the keyboard back to the desktop (away from a web page).
   static Future<void> focusDesktop() async {
     try {

@@ -15,6 +15,7 @@ import 'desktop_icons.dart';
 import 'network.dart';
 import 'explorer.dart';
 import 'lock_screen.dart';
+import 'screensaver.dart';
 import 'media_player.dart';
 import 'mini_player.dart';
 import 'notepad.dart';
@@ -99,6 +100,7 @@ class Desk {
     'display': 'display',
     'downloads': 'downloads',
     kUserAccountId: 'users',
+    kScreenSaverId: 'screensaver',
   };
 
   String? _reopenOf(DeskWindow w) => w.reopen ?? _simpleReopen[w.id];
@@ -137,6 +139,8 @@ class Desk {
         return wm.open(downloadsWindow());
       case 'users':
         return wm.open(userAccountWindow());
+      case 'screensaver':
+        return wm.open(screenSaverWindow());
     }
     return null;
   }
@@ -185,6 +189,7 @@ class Desk {
   void openUpdate() => wm.open(updateWindow());
   void openUserAccount() => wm.open(userAccountWindow());
   void lock() => DeskLock.instance.lock();
+  void openScreenSaver() => wm.open(screenSaverWindow());
   void openRun() => wm.open(runWindow(), at: Offset(12, wm.desk.height - 200));
   void openExplorer([String? path]) => wm.open(explorerWindow(path: path));
   void openBrowser([String? url]) => wm.open(browserWindow(url: url));
@@ -324,6 +329,10 @@ class Desk {
     } else if (const {'users', 'user', 'useraccounts', 'user accounts', 'control userpasswords', 'control userpasswords2', 'nusrmgr.cpl', 'password'}
         .contains(lower)) {
       openUserAccount();
+    } else if (const {'screensaver', 'screen saver', 'scrnsave', 'scrnsave.scr', 'ssstars', 'ssstars.scr'}.contains(lower)) {
+      openScreenSaver();
+    } else if (const {'starfield', 'stars'}.contains(lower)) {
+      ScreenSaver.instance.preview(SaverKind.starfield);
     } else if (const {'aim', 'aol', 'buddy', 'buddylist', 'im'}.contains(lower)) {
       openAim();
     } else if (const {'desk.cpl', 'display', 'wallpaper', 'background'}.contains(lower)) {

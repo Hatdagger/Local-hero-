@@ -9,6 +9,7 @@ import 'desk/desk.dart';
 import 'desk/lock_screen.dart';
 import 'desk/network.dart';
 import 'desk/platform.dart';
+import 'desk/screensaver.dart';
 import 'desk/shell.dart';
 import 'desk/updater.dart';
 import 'desk/wallpaper.dart';
@@ -27,6 +28,8 @@ Future<void> main() async {
   final wm = WindowManager();
   final lock = DeskLock.instance..attach(wm);
   await lock.load();
+  await ScreenSaver.instance.load();
+  ScreenSaver.instance.start(); // before the desktop's own key handler, so a key that wakes it goes nowhere else
   final apps = AppList();
   final desk = Desk(wm, app, apps);
   final updater = DeskUpdater()..start();

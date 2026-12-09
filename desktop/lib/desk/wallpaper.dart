@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'window_manager.dart';
+import 'screensaver.dart';
 import 'xp_theme.dart';
 
 /// Built-in backgrounds (drawn in code), or 'image' for a picture of yours,
@@ -286,6 +287,8 @@ class _DisplayPropertiesState extends State<_DisplayProperties> {
         const SizedBox(height: 8),
         Row(children: [
           XpButton(label: 'Browse...', onPressed: _browse),
+          const SizedBox(width: 6),
+          XpButton(label: 'Screen Saver...', onPressed: () => wm.open(screenSaverWindow())),
           const Spacer(),
           const Text('Position: ', style: Xp.text),
           DropdownButton<String>(

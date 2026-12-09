@@ -98,6 +98,12 @@ object DeskBridge {
                         result.success(null)
                         shutdown(activity, call.argument<Boolean>("restart") ?: false)
                     }
+                    "keepScreenOn" -> {
+                        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        if (call.argument<Boolean>("on") == true) activity.window.addFlags(flag)
+                        else activity.window.clearFlags(flag)
+                        result.success(null)
+                    }
                     "focusDesktop" -> {
                         val fv = activity.findViewById<View>(FlutterActivity.FLUTTER_VIEW_ID)
                         val cur = activity.currentFocus
