@@ -152,6 +152,9 @@ object DeskBridge {
         return false
     }
 
+    /** A mouse's right button arrived as Back: the desktop makes it a right-click. */
+    fun mouseBack() = send("mouseBack")
+
     private fun send(name: String, shift: Boolean = false) {
         channel?.invokeMethod("shortcut", mapOf("name" to name, "shift" to shift))
     }

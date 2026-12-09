@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
 import 'browser.dart';
@@ -9,6 +10,25 @@ import 'media_player.dart';
 import 'mini_player.dart';
 import 'shell.dart' show startMenuKeys;
 import 'window_manager.dart';
+
+/// Where the mouse was last seen on the desktop (logical pixels).
+Offset? lastPointer;
+
+int _fakePointer = 0x7f000000;
+
+/// A right-click where the mouse is (for mice whose right button reaches
+/// the app as Back).
+void rightClickAtPointer() {
+  final at = lastPointer;
+  if (at == null) return;
+  final id = _fakePointer++;
+  final now = Duration(milliseconds: DateTime.now().millisecondsSinceEpoch);
+  const device = 0x7fff;
+  GestureBinding.instance.handlePointerEvent(PointerDownEvent(
+      timeStamp: now, pointer: id, kind: PointerDeviceKind.mouse, device: device, position: at, buttons: kSecondaryMouseButton));
+  GestureBinding.instance.handlePointerEvent(PointerUpEvent(
+      timeStamp: now + const Duration(milliseconds: 30), pointer: id, kind: PointerDeviceKind.mouse, device: device, position: at));
+}
 
 /// Desktop-wide keyboard shortcuts:
 /// Alt+Tab, Alt+Space, Alt+F4, Win, Win+M, Shift+Win+M, Win+D, Win+R, Win+E.
@@ -28,6 +48,10 @@ class DeskKeys {
     final lock = DeskLock.instance;
     if (name == 'screenOff') {
       if (lock.lockOnScreenOff) lock.lock();
+      return;
+    }
+    if (name == 'mouseBack') {
+      rightClickAtPointer();
       return;
     }
     if (name == 'metaL') {

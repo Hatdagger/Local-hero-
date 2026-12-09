@@ -61,9 +61,18 @@ class _DesktopShellState extends State<DesktopShell> {
       type: MaterialType.transparency,
       child: Listener(
         // Any touch, click or mouse movement counts as "still here" for the screen saver.
-        onPointerDown: (_) => saver.poke(),
-        onPointerHover: (_) => saver.poke(),
-        onPointerMove: (_) => saver.poke(),
+        onPointerDown: (e) {
+          lastPointer = e.position;
+          saver.poke();
+        },
+        onPointerHover: (e) {
+          lastPointer = e.position;
+          saver.poke();
+        },
+        onPointerMove: (e) {
+          lastPointer = e.position;
+          saver.poke();
+        },
         onPointerSignal: (_) => saver.poke(),
         child: LayoutBuilder(builder: (context, box) {
         wm.desk = Size(box.maxWidth, box.maxHeight - kTaskbarHeight);

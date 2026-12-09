@@ -405,12 +405,81 @@ class MainActivity : FlutterActivity() {
 
     /** Desktop shortcuts keep working while a web page has the keyboard. */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        // Some mice / tablets turn the right button into Back before the app
+        // sees a click. Turn it back into a right-click on the desktop.
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            if (event.action == android.view.KeyEvent.ACTION_UP) DeskBridge.mouseBack()
+            return true
+        }
         if (DeskBridge.interceptKey(this, event)) return true
         return super.dispatchKeyEvent(event)
     }
 
+    // ------------------------------------------------------------ system bars
+
+    private val barHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val hideBarsLater = Runnable { hideSystemBars() }
+
+    /**
+     * Keeps Android's status and navigation bars hidden. They come back when
+     * a keyboard, dialog or another app pops up, or on an edge swipe; hide them
+     * again shortly after, so they don't sit over the taskbar and title bars.
+     */
+    @Suppress("DEPRECATION")
+    private fun hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let {
+                it.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                it.hide(android.view.WindowInsets.Type.systemBars())
+            }
+        } else {
+            window.decorView.systemUiVisibility = (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN)
+        }
+    }
+
+    private var watchingBars = false
+
+    @Suppress("DEPRECATION")
+    private fun watchSystemBars() {
+        if (watchingBars) return
+        watchingBars = true
+        val decor = window.decorView
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            decor.setOnApplyWindowInsetsListener { v, insets ->
+                val t = android.view.WindowInsets.Type.statusBars() or android.view.WindowInsets.Type.navigationBars()
+                if (insets.isVisible(t) && hasWindowFocus()) {
+                    barHandler.removeCallbacks(hideBarsLater)
+                    barHandler.postDelayed(hideBarsLater, 1500)
+                }
+                v.onApplyWindowInsets(insets)
+            }
+        } else {
+            decor.setOnSystemUiVisibilityChangeListener { vis ->
+                if (vis and android.view.View.SYSTEM_UI_FLAG_FULLSCREEN == 0) {
+                    barHandler.removeCallbacks(hideBarsLater)
+                    barHandler.postDelayed(hideBarsLater, 1500)
+                }
+            }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            watchSystemBars()
+            hideSystemBars()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        hideSystemBars()
         channel?.invokeMethod("resumed", null)
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(AimNotifications.UNREAD_ID)
     }
