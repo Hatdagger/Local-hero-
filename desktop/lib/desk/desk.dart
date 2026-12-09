@@ -16,6 +16,7 @@ import 'network.dart';
 import 'explorer.dart';
 import 'lock_screen.dart';
 import 'screensaver.dart';
+import 'volume.dart';
 import 'media_player.dart';
 import 'mini_player.dart';
 import 'notepad.dart';
@@ -101,6 +102,7 @@ class Desk {
     'downloads': 'downloads',
     kUserAccountId: 'users',
     kScreenSaverId: 'screensaver',
+    kVolumeControlId: 'volume',
   };
 
   String? _reopenOf(DeskWindow w) => w.reopen ?? _simpleReopen[w.id];
@@ -141,6 +143,8 @@ class Desk {
         return wm.open(userAccountWindow());
       case 'screensaver':
         return wm.open(screenSaverWindow());
+      case 'volume':
+        return wm.open(volumeControlWindow());
     }
     return null;
   }
@@ -190,6 +194,7 @@ class Desk {
   void openUserAccount() => wm.open(userAccountWindow());
   void lock() => DeskLock.instance.lock();
   void openScreenSaver() => wm.open(screenSaverWindow());
+  void openVolume() => wm.open(volumeControlWindow());
   void openRun() => wm.open(runWindow(), at: Offset(12, wm.desk.height - 200));
   void openExplorer([String? path]) => wm.open(explorerWindow(path: path));
   void openBrowser([String? url]) => wm.open(browserWindow(url: url));
@@ -331,6 +336,8 @@ class Desk {
       openUserAccount();
     } else if (const {'screensaver', 'screen saver', 'scrnsave', 'scrnsave.scr', 'ssstars', 'ssstars.scr'}.contains(lower)) {
       openScreenSaver();
+    } else if (const {'sndvol', 'sndvol32', 'sndvol32.exe', 'sndvol.exe', 'volume', 'mixer'}.contains(lower)) {
+      openVolume();
     } else if (const {'starfield', 'stars'}.contains(lower)) {
       ScreenSaver.instance.preview(SaverKind.starfield);
     } else if (const {'aim', 'aol', 'buddy', 'buddylist', 'im'}.contains(lower)) {

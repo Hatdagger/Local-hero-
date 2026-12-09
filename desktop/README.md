@@ -36,6 +36,11 @@ touch, mouse or keys (not while a video plays); any key, click or mouse movement
 "On resume, show the Welcome screen" locks when it ends. The tablet's own screen timeout must
 be longer than the wait.
 
+## Volume
+Speaker in the tray by the clock: click for a volume slider and Mute, mouse wheel over it to
+step the volume, double-click (or Run `sndvol32`) for Volume Control with Media, Ringtone,
+Notifications, Alarms and System side by side, right-click for Mute / Android sound settings.
+
 ## Shortcuts
 Win+L (lock), Alt+Tab, Alt+Shift+Tab, Alt+Space (window menu: R/M/S/N/X/C, arrows + Enter when moving or
 sizing), Alt+F4, Win (Start), Win+M, Shift+Win+M, Win+D, Win+R (Run), Win+E (My Computer).

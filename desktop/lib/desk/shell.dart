@@ -15,6 +15,7 @@ import 'network.dart';
 import 'platform.dart';
 import 'screensaver.dart';
 import 'updater.dart';
+import 'volume.dart';
 import 'wallpaper.dart';
 import 'window_manager.dart';
 import 'xp_theme.dart';
@@ -104,6 +105,22 @@ class _DesktopShellState extends State<DesktopShell> {
             Positioned.fill(child: GestureDetector(onTap: wm.closeStart)),
             const Positioned(left: 0, bottom: kTaskbarHeight, child: StartMenu()),
           ],
+          // Volume slider above the tray
+          ListenableBuilder(
+            listenable: DeskVolume.instance,
+            builder: (c, _) => !DeskVolume.instance.popupOpen
+                ? const SizedBox.shrink()
+                : Stack(children: [
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: DeskVolume.instance.closePopup,
+                        onSecondaryTap: DeskVolume.instance.closePopup,
+                      ),
+                    ),
+                    Positioned(right: 60, bottom: kTaskbarHeight + 2, child: VolumePopup(wm: wm)),
+                  ]),
+          ),
           // Alt+Tab
           if (wm.switcherIndex != null) Center(child: _Switcher(wm: wm)),
           // Keyboard move/size hint
@@ -479,6 +496,8 @@ class _TrayState extends State<_Tray> {
             child: Icon(Icons.chat_bubble, size: 17, color: aimColor),
           ),
         ),
+        const SizedBox(width: 10),
+        TrayVolumeIcon(wm: context.read<WindowManager>()),
         const SizedBox(width: 10),
         Text(time, style: const TextStyle(color: Colors.white, fontSize: 12)),
       ]),

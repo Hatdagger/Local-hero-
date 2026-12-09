@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioManager
 import android.graphics.Rect
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -42,6 +43,7 @@ object DeskBridge {
         val ch = MethodChannel(engine.dartExecutor.binaryMessenger, "desk/platform")
         channel = ch
         watchScreenOff(activity)
+        watchVolume(activity)
         ch.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
@@ -104,6 +106,38 @@ object DeskBridge {
                         else activity.window.clearFlags(flag)
                         result.success(null)
                     }
+                    "volume" -> result.success(soundLevels(activity))
+                    "soundSettings" -> {
+                        try {
+                            activity.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (_: Exception) {
+                            activity.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                        result.success(null)
+                    }
+                    "setVolume" -> {
+                        val am = activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                        val s = streamOf(call.argument<String>("stream"))
+                        val v = call.argument<Int>("value") ?: 0
+                        try {
+                            if (am.isStreamMute(s) && v > 0) am.adjustStreamVolume(s, AudioManager.ADJUST_UNMUTE, 0)
+                            am.setStreamVolume(s, v.coerceIn(0, am.getStreamMaxVolume(s)), 0)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false) // e.g. Do Not Disturb blocks ring volume
+                        }
+                    }
+                    "setMute" -> {
+                        val am = activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                        val s = streamOf(call.argument<String>("stream"))
+                        val on = call.argument<Boolean>("on") ?: false
+                        try {
+                            am.adjustStreamVolume(s, if (on) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE, 0)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
                     "focusDesktop" -> {
                         val fv = activity.findViewById<View>(FlutterActivity.FLUTTER_VIEW_ID)
                         val cur = activity.currentFocus
@@ -116,6 +150,47 @@ object DeskBridge {
             } catch (e: Exception) {
                 result.error("desk", e.message, null)
             }
+        }
+    }
+
+    // ------------------------------------------------------------ volume
+
+    private val streams = linkedMapOf(
+        "music" to AudioManager.STREAM_MUSIC,
+        "ring" to AudioManager.STREAM_RING,
+        "notification" to AudioManager.STREAM_NOTIFICATION,
+        "alarm" to AudioManager.STREAM_ALARM,
+        "system" to AudioManager.STREAM_SYSTEM,
+    )
+
+    private fun streamOf(name: String?) = streams[name] ?: AudioManager.STREAM_MUSIC
+
+    private fun soundLevels(activity: Activity): Map<String, Map<String, Any>> {
+        val am = activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        return streams.mapValues { (_, s) ->
+            mapOf(
+                "value" to am.getStreamVolume(s),
+                "max" to am.getStreamMaxVolume(s),
+                "muted" to am.isStreamMute(s),
+            )
+        }
+    }
+
+    private var volumeWatch = false
+
+    /** Volume keys, other apps or Android Settings changed a volume: tell the tray. */
+    private fun watchVolume(activity: Activity) {
+        if (volumeWatch) return
+        volumeWatch = true
+        try {
+            val handler = android.os.Handler(android.os.Looper.getMainLooper())
+            activity.applicationContext.contentResolver.registerContentObserver(
+                Settings.System.CONTENT_URI, true,
+                object : android.database.ContentObserver(handler) {
+                    override fun onChange(selfChange: Boolean) = send("volumeChanged")
+                })
+        } catch (_: Exception) {
+            volumeWatch = false
         }
     }
 

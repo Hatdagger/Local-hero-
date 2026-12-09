@@ -8,6 +8,7 @@ import 'desk.dart';
 import 'lock_screen.dart';
 import 'media_player.dart';
 import 'mini_player.dart';
+import 'volume.dart';
 import 'shell.dart' show startMenuKeys;
 import 'window_manager.dart';
 
@@ -48,6 +49,10 @@ class DeskKeys {
     final lock = DeskLock.instance;
     if (name == 'screenOff') {
       if (lock.lockOnScreenOff) lock.lock();
+      return;
+    }
+    if (name == 'volumeChanged') {
+      DeskVolume.instance.changedOutside();
       return;
     }
     if (name == 'mouseBack') {
