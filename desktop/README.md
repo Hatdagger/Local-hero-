@@ -52,7 +52,7 @@ and installed app names.
 ## File browser (My Computer)
 Explorer-style windows: address bar, Icons / List / Details views, sort by clicking column
 headers, cut/copy/paste, drag files between windows (hold Ctrl to copy), right-click menus,
-Recycle Bin (also a drop target on the desktop), F2 rename, Delete (Shift+Delete = permanently),
+Recycle Bin (also a drop target on the desktop), Extract All... / Extract Here for zip, rar (incl. RAR5), 7z, tar, gz, bz2, xz, iso and cab (opening one asks where to extract; passwords are asked for), F2 rename, Delete (Shift+Delete = permanently),
 Backspace = back, Alt+Left/Right/Up, Ctrl+A, F5. Needs Android's "All files access" (asked once;
 Tools > Allow Access to All Files). Text files open in Notepad, pictures in a viewer (with
 "Set as Desktop Background"), music in Local Hero, web pages and .url shortcuts in the browser.

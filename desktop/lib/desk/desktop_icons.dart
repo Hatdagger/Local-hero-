@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'archive.dart';
 import 'desk.dart';
 import 'explorer.dart';
 import 'files.dart';
@@ -958,6 +959,10 @@ class _DesktopIconsState extends State<DesktopIcons> {
       XpPopupItem('Open', () => _open(key), bold: true),
       if (f != null && !f.folder && kindOf(f.name) == FileKind.text)
         XpPopupItem('Edit in Notepad', () => unawaited(openInNotepad(_desk, f.path))),
+      if (f != null && !f.folder && canExtract(f.name)) ...[
+        XpPopupItem('Extract All...', () => openExtractWindow(_desk, f.path)),
+        XpPopupItem('Extract Here', () => extractHere(_desk, f.path)),
+      ],
       if (sc == 'recycle')
         XpPopupItem('Empty Recycle Bin', RecycleBin.instance.isEmpty ? null : () => unawaited(RecycleBin.instance.empty())),
       if (f != null) ...[
