@@ -9,6 +9,7 @@ import '../oscar/client.dart';
 import 'desk.dart';
 import 'desktop_icons.dart';
 import 'keys.dart';
+import 'lock_screen.dart';
 import 'media_player.dart' show FullScreenVideo;
 import 'network.dart';
 import 'platform.dart';
@@ -113,6 +114,8 @@ class _DesktopShellState extends State<DesktopShell> {
           const Positioned(left: 0, right: 0, bottom: 0, height: kTaskbarHeight, child: Taskbar()),
           // Full-screen video, over everything
           const Positioned.fill(child: FullScreenVideo()),
+          // Welcome screen (locked), over everything
+          Positioned.fill(child: LockScreen(onTurnOff: (restart) => desk.turnOff(restart: restart))),
         ]);
       }),
     );
@@ -624,7 +627,8 @@ class _StartMenuState extends State<StartMenu> {
     final wm = context.read<WindowManager>();
     final app = context.watch<AppState>();
     final apps = context.watch<AppList>();
-    final user = app.myScreenName.isEmpty ? 'Desktop User' : app.myScreenName;
+    final lock = context.watch<DeskLock>();
+    final user = lock.displayName(app.myScreenName);
 
     void run(VoidCallback f) {
       wm.closeStart();
@@ -687,15 +691,15 @@ class _StartMenuState extends State<StartMenu> {
             gradient: LinearGradient(colors: [Color(0xFF1F62D8), Color(0xFF3C8CF5), Color(0xFF1F62D8)]),
           ),
           child: Row(children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFE36B),
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: Colors.white, width: 2),
+            Tooltip(
+              message: 'Change your name, picture or password',
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTap: () => run(desk.openUserAccount),
+                  child: UserPicture(picture: lock.picture, size: 44),
+                ),
               ),
-              child: const Icon(Icons.person, size: 32, color: Color(0xFF1E3E9B)),
             ),
             const SizedBox(width: 10),
             Text(user,
@@ -775,6 +779,13 @@ class _StartMenuState extends State<StartMenu> {
             gradient: LinearGradient(colors: [Color(0xFF1F62D8), Color(0xFF3C8CF5), Color(0xFF1F62D8)]),
           ),
           child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            _BottomButton(
+                icon: Icons.lock,
+                color: const Color(0xFF3C7DE8),
+                label: 'Lock',
+                selected: _sel == reg(() => run(desk.lock), 'Lock', 2),
+                onTap: () => run(desk.lock)),
+            const SizedBox(width: 14),
             _BottomButton(
                 icon: Icons.key,
                 color: const Color(0xFFF5A623),

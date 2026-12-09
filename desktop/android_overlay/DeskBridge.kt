@@ -2,7 +2,10 @@ package __PACKAGE__
 
 import android.app.Activity
 import android.app.ActivityOptions
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Rect
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -38,6 +41,7 @@ object DeskBridge {
     fun register(activity: Activity, engine: FlutterEngine) {
         val ch = MethodChannel(engine.dartExecutor.binaryMessenger, "desk/platform")
         channel = ch
+        watchScreenOff(activity)
         ch.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
@@ -109,6 +113,30 @@ object DeskBridge {
         }
     }
 
+    private var screenWatch = false
+
+    /** Tells the desktop when the screen goes off, so it can show the Welcome screen. */
+    private fun watchScreenOff(activity: Activity) {
+        if (screenWatch) return
+        screenWatch = true
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                if (i.action == Intent.ACTION_SCREEN_OFF) send("screenOff")
+            }
+        }
+        val f = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        val ctx = activity.applicationContext
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                ctx.registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                ctx.registerReceiver(r, f)
+            }
+        } catch (_: Exception) {
+            screenWatch = false
+        }
+    }
+
     private fun inWebView(v: View?): Boolean {
         var cur: View? = v
         while (cur != null) {
@@ -170,7 +198,8 @@ object DeskBridge {
             return (e.isAltPressed && (e.keyCode == KeyEvent.KEYCODE_TAB || e.keyCode == KeyEvent.KEYCODE_SPACE ||
                 e.keyCode == KeyEvent.KEYCODE_F4)) ||
                 (e.isMetaPressed && (e.keyCode == KeyEvent.KEYCODE_M || e.keyCode == KeyEvent.KEYCODE_D ||
-                    e.keyCode == KeyEvent.KEYCODE_R || e.keyCode == KeyEvent.KEYCODE_E))
+                    e.keyCode == KeyEvent.KEYCODE_R || e.keyCode == KeyEvent.KEYCODE_E ||
+                    e.keyCode == KeyEvent.KEYCODE_L))
         }
         if (e.isAltPressed) {
             when (e.keyCode) {
@@ -185,6 +214,7 @@ object DeskBridge {
                 KeyEvent.KEYCODE_D -> { send("metaD"); return true }
                 KeyEvent.KEYCODE_R -> { send("metaR"); return true }
                 KeyEvent.KEYCODE_E -> { send("metaE"); return true }
+                KeyEvent.KEYCODE_L -> { send("metaL"); return true }
             }
         }
         return false

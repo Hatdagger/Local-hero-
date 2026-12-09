@@ -6,6 +6,7 @@ import 'app/app_state.dart';
 import 'app/input_mode.dart';
 import 'app/settings.dart';
 import 'desk/desk.dart';
+import 'desk/lock_screen.dart';
 import 'desk/network.dart';
 import 'desk/platform.dart';
 import 'desk/shell.dart';
@@ -24,6 +25,8 @@ Future<void> main() async {
   final wallpaper = WallpaperSettings();
   await wallpaper.load();
   final wm = WindowManager();
+  final lock = DeskLock.instance..attach(wm);
+  await lock.load();
   final apps = AppList();
   final desk = Desk(wm, app, apps);
   final updater = DeskUpdater()..start();
@@ -37,6 +40,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: app),
         ChangeNotifierProvider.value(value: wallpaper),
         ChangeNotifierProvider.value(value: wm),
+        ChangeNotifierProvider.value(value: lock),
         ChangeNotifierProvider.value(value: apps),
         ChangeNotifierProvider.value(value: updater),
         Provider.value(value: desk),

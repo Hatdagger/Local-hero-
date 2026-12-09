@@ -14,6 +14,7 @@ import 'claude_window.dart';
 import 'desktop_icons.dart';
 import 'network.dart';
 import 'explorer.dart';
+import 'lock_screen.dart';
 import 'media_player.dart';
 import 'mini_player.dart';
 import 'notepad.dart';
@@ -97,6 +98,7 @@ class Desk {
     kBluetoothId: 'bluetooth',
     'display': 'display',
     'downloads': 'downloads',
+    kUserAccountId: 'users',
   };
 
   String? _reopenOf(DeskWindow w) => w.reopen ?? _simpleReopen[w.id];
@@ -133,6 +135,8 @@ class Desk {
         return wm.open(displayPropertiesWindow());
       case 'downloads':
         return wm.open(downloadsWindow());
+      case 'users':
+        return wm.open(userAccountWindow());
     }
     return null;
   }
@@ -179,6 +183,8 @@ class Desk {
   void openSolitaire() => wm.open(solitaireWindow());
   void openClaude() => wm.open(claudeBuddyListWindow());
   void openUpdate() => wm.open(updateWindow());
+  void openUserAccount() => wm.open(userAccountWindow());
+  void lock() => DeskLock.instance.lock();
   void openRun() => wm.open(runWindow(), at: Offset(12, wm.desk.height - 200));
   void openExplorer([String? path]) => wm.open(explorerWindow(path: path));
   void openBrowser([String? url]) => wm.open(browserWindow(url: url));
@@ -313,7 +319,12 @@ class Desk {
     if (cmd.isEmpty) return false;
     final lower = cmd.toLowerCase();
     var ok = true;
-    if (const {'aim', 'aol', 'buddy', 'buddylist', 'im'}.contains(lower)) {
+    if (const {'lock', 'logon', 'welcome', 'rundll32 user32.dll,lockworkstation'}.contains(lower)) {
+      lock();
+    } else if (const {'users', 'user', 'useraccounts', 'user accounts', 'control userpasswords', 'control userpasswords2', 'nusrmgr.cpl', 'password'}
+        .contains(lower)) {
+      openUserAccount();
+    } else if (const {'aim', 'aol', 'buddy', 'buddylist', 'im'}.contains(lower)) {
       openAim();
     } else if (const {'desk.cpl', 'display', 'wallpaper', 'background'}.contains(lower)) {
       openDisplay();
@@ -432,12 +443,15 @@ class Desk {
   // ------------------------------------------------------------ Shut Down
 
   /// The "Turn off" box: Restart, Shut Down, Cancel.
+  /// Signs off AIM and closes (or restarts) the desktop.
+  Future<void> turnOff({required bool restart}) async {
+    if (app.signedOn) await app.signOff();
+    await DeskPlatform.shutdown(restart: restart);
+  }
+
   void confirmShutDown() {
     wm.closeStart();
-    Future<void> off({required bool restart}) async {
-      if (app.signedOn) await app.signOff();
-      await DeskPlatform.shutdown(restart: restart);
-    }
+    Future<void> off({required bool restart}) => turnOff(restart: restart);
 
     wm.open(DeskWindow(
       id: 'shutdown',

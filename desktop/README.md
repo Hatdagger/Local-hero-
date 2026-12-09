@@ -17,8 +17,15 @@ over old ones.
 - Start > Log Off opens Android's home-app picker to go back to your normal home screen.
 - The "Switch to Desktop" widget (add it on your normal home screen) opens the same picker.
 
+## Welcome screen (lock)
+A blue Welcome screen with your picture and name shows when ClassicDesk starts, when the screen
+turns off, and on Win+L / Start > Lock / Run `lock`. Click your name (or press Enter) to go in.
+Click your picture at the top of the Start menu (or Run `users`) to change the name, pick a
+picture, add a password and hint, or turn off the start-up / screen-off lock. "Turn off
+ClassicDesk" on that screen shuts down or restarts.
+
 ## Shortcuts
-Alt+Tab, Alt+Shift+Tab, Alt+Space (window menu: R/M/S/N/X/C, arrows + Enter when moving or
+Win+L (lock), Alt+Tab, Alt+Shift+Tab, Alt+Space (window menu: R/M/S/N/X/C, arrows + Enter when moving or
 sizing), Alt+F4, Win (Start), Win+M, Shift+Win+M, Win+D, Win+R (Run), Win+E (My Computer).
 
 Run box understands: `aim`, `display`, `explorer`, `internet`, `brave`, `downloads`, `music`

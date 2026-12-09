@@ -80,6 +80,24 @@ class MainActivity : FlutterActivity() {
         } else {
             super.setContentView(view)
         }
+        hideFocusRings()
+    }
+
+    /**
+     * With a keyboard attached, Android draws its own coloured focus outline
+     * (green on some tablets) around whichever view has the keyboard: the whole
+     * desktop, or a web page. The desktop shows focus itself, so turn those
+     * outlines off, also for views added later (web pages, video).
+     */
+    private fun hideFocusRings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val root = window.decorView
+        fun clear(v: android.view.View) {
+            if (v.defaultFocusHighlightEnabled) v.defaultFocusHighlightEnabled = false
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) clear(v.getChildAt(i))
+        }
+        clear(root)
+        root.viewTreeObserver.addOnGlobalLayoutListener { clear(root) }
     }
 
     override fun onNewIntent(intent: Intent) {

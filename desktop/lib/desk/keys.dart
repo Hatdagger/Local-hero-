@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'browser.dart';
 import 'desk.dart';
+import 'lock_screen.dart';
 import 'media_player.dart';
 import 'mini_player.dart';
 import 'shell.dart' show startMenuKeys;
@@ -24,6 +25,16 @@ class DeskKeys {
   /// The same shortcuts, passed over from Android while a web page has the
   /// keyboard.
   void external(String name, bool shift) {
+    final lock = DeskLock.instance;
+    if (name == 'screenOff') {
+      if (lock.lockOnScreenOff) lock.lock();
+      return;
+    }
+    if (name == 'metaL') {
+      lock.lock();
+      return;
+    }
+    if (lock.locked) return;
     switch (name) {
       case 'altTab':
         if (wm.switcherIndex == null) {
@@ -68,6 +79,17 @@ class DeskKeys {
     final alt = hk.isAltPressed;
     final meta = hk.isMetaPressed;
     final shift = hk.isShiftPressed;
+
+    // Locked: only the Welcome screen gets the keyboard. Win+L still locks.
+    final lock = DeskLock.instance;
+    if (lock.locked) {
+      _metaAlone = false;
+      return false;
+    }
+    if (meta && key == LogicalKeyboardKey.keyL) {
+      if (down) lock.lock();
+      return true;
+    }
 
     // Letting go of Alt picks the window chosen in Alt+Tab.
     if (e is KeyUpEvent && _isAlt(key) && wm.switcherIndex != null) {
