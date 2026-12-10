@@ -9,7 +9,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'archive.dart';
 import 'desk.dart';
 import 'desktop_icons.dart';
 import 'file_dialog.dart';
@@ -1021,10 +1020,6 @@ class _ExplorerState extends State<_Explorer> {
       _M('Open', () => _openSelected(), bold: true),
       if (one != null && one.folder) _M('Open in New Window', () => _desk.openExplorer(one.path)),
       if (kind == FileKind.text) _M('Edit in Notepad', () => openInNotepad(_desk, one!.path)),
-      if (one != null && !one.folder && canExtract(one.name)) ...[
-        _M('Extract All...', () => openExtractWindow(_desk, one.path)),
-        _M('Extract Here', () => extractHere(_desk, one.path)),
-      ],
       if (kind == FileKind.audio || kind == FileKind.video)
         _M('Play in Media Player', () => _desk.playFile(one!.path, video: kind == FileKind.video)),
       if (kind == FileKind.audio || kind == FileKind.video)
@@ -1843,10 +1838,6 @@ Future<void> openFileOnDesk(Desk desk, String path) async {
   final ext = extOf(name);
   if (ShortcutFile.isShortcut(name)) {
     if (!await openShortcutFile(desk, path)) desk.message('Shortcut', "'$name' doesn't point anywhere.");
-    return;
-  }
-  if (canExtract(name)) {
-    openExtractWindow(desk, path);
     return;
   }
   switch (kindOf(name)) {

@@ -54,41 +54,6 @@ class DeskPlatform {
     });
   }
 
-  /// Volumes by stream name (music, ring, notification, alarm, system):
-  /// {value, max, muted}.
-  static Future<Map<String, Map<String, dynamic>>> soundLevels() async {
-    try {
-      final m = await _ch.invokeMethod<Map>('volume');
-      return {
-        for (final e in (m ?? const {}).entries) e.key as String: Map<String, dynamic>.from(e.value as Map),
-      };
-    } catch (_) {
-      return const {};
-    }
-  }
-
-  static Future<bool> setVolume(String stream, int value) async {
-    try {
-      return await _ch.invokeMethod<bool>('setVolume', {'stream': stream, 'value': value}) ?? false;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  static Future<bool> setMute(String stream, bool on) async {
-    try {
-      return await _ch.invokeMethod<bool>('setMute', {'stream': stream, 'on': on}) ?? false;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  static Future<void> soundSettings() async {
-    try {
-      await _ch.invokeMethod('soundSettings');
-    } catch (_) {}
-  }
-
   /// Keeps the screen from going off (while a screen saver runs).
   static Future<void> keepScreenOn(bool on) async {
     try {

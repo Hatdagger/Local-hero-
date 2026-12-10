@@ -40,7 +40,7 @@ def patch_android():
     pkg = m.group(1)
     folder = os.path.dirname(act)
     for name in ('MainActivity.kt', 'AimConnectionService.kt', 'DeskBridge.kt', 'SwitchWidget.kt',
-                 'UpdateRestartReceiver.kt', 'DeskMedia.kt', 'XpCursor.kt', 'DeskNet.kt', 'DeskLibrary.kt', 'DeskPlayback.kt', 'DeskSound.kt', 'DeskArchive.kt'):
+                 'UpdateRestartReceiver.kt', 'DeskMedia.kt', 'XpCursor.kt', 'DeskNet.kt', 'DeskLibrary.kt', 'DeskPlayback.kt', 'DeskSound.kt'):
         write(os.path.join(folder, name), read(os.path.join(OVERLAY, name)).replace('__PACKAGE__', pkg))
 
     res_src = os.path.join(OVERLAY, 'res')
@@ -144,39 +144,7 @@ def patch_android():
                           '    </application>', 1)
     write(man_p, man)
     patch_signing()
-    patch_dependencies()
-    patch_theme()
     print('android: patched', pkg)
-
-
-def patch_dependencies():
-    """7-Zip (zip / rar / 7z extraction in the file browser) comes from JitPack."""
-    top = os.path.join(ROOT, 'android', 'build.gradle.kts')
-    s = read(top)
-    if 'jitpack.io' not in s:
-        s2 = re.sub(r'(allprojects\s*\{\s*repositories\s*\{[^}]*?mavenCentral\(\))',
-                    r'\1\n        maven { url = uri("https://jitpack.io") }', s, count=1)
-        if s2 == s:
-            sys.exit('could not add the JitPack repository')
-        write(top, s2)
-    app = os.path.join(ROOT, 'android', 'app', 'build.gradle.kts')
-    s = read(app)
-    dep = 'implementation("com.github.omicronapps:7-Zip-JBinding-4Android:Release-16.02-2.02")'
-    if dep not in s:
-        s = s.rstrip() + '\n\ndependencies {\n    ' + dep + '\n}\n'
-        write(app, s)
-
-
-def patch_theme():
-    """Turn off Android's green keyboard-focus outline everywhere, pop-ups included."""
-    item = '<item name="android:defaultFocusHighlightEnabled">false</item>'
-    files = glob.glob(os.path.join(ROOT, 'android', 'app', 'src', 'main', 'res', 'values*', 'styles.xml'))
-    if not files:
-        sys.exit('styles.xml not found')
-    for p in files:
-        s = read(p)
-        if item not in s:
-            write(p, re.sub(r'(<style\b[^>]*>)', r'\1\n        ' + item, s))
 
 
 def patch_signing():

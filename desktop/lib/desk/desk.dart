@@ -16,12 +16,10 @@ import 'network.dart';
 import 'explorer.dart';
 import 'lock_screen.dart';
 import 'screensaver.dart';
-import 'volume.dart';
 import 'media_player.dart';
 import 'mini_player.dart';
 import 'notepad.dart';
 import 'session.dart';
-import 'blackjack.dart';
 import 'solitaire.dart';
 import 'updater.dart';
 import 'platform.dart';
@@ -96,7 +94,6 @@ class Desk {
     kMediaPlayerId: 'player',
     kMiniPlayerId: 'mini',
     'solitaire': 'solitaire',
-    'blackjack': 'blackjack',
     kClaudeId: 'claude',
     kNetworkId: 'network',
     kBluetoothId: 'bluetooth',
@@ -104,7 +101,6 @@ class Desk {
     'downloads': 'downloads',
     kUserAccountId: 'users',
     kScreenSaverId: 'screensaver',
-    kVolumeControlId: 'volume',
   };
 
   String? _reopenOf(DeskWindow w) => w.reopen ?? _simpleReopen[w.id];
@@ -131,8 +127,6 @@ class Desk {
         return wm.open(miniPlayerWindow());
       case 'solitaire':
         return wm.open(solitaireWindow());
-      case 'blackjack':
-        return wm.open(blackjackWindow());
       case 'claude':
         return wm.open(claudeBuddyListWindow());
       case 'network':
@@ -147,8 +141,6 @@ class Desk {
         return wm.open(userAccountWindow());
       case 'screensaver':
         return wm.open(screenSaverWindow());
-      case 'volume':
-        return wm.open(volumeControlWindow());
     }
     return null;
   }
@@ -193,13 +185,11 @@ class Desk {
   void openDisplay() => wm.open(displayPropertiesWindow());
   void openNotepad() => wm.open(notepadWindow());
   void openSolitaire() => wm.open(solitaireWindow());
-  void openBlackjack() => wm.open(blackjackWindow());
   void openClaude() => wm.open(claudeBuddyListWindow());
   void openUpdate() => wm.open(updateWindow());
   void openUserAccount() => wm.open(userAccountWindow());
   void lock() => DeskLock.instance.lock();
   void openScreenSaver() => wm.open(screenSaverWindow());
-  void openVolume() => wm.open(volumeControlWindow());
   void openRun() => wm.open(runWindow(), at: Offset(12, wm.desk.height - 200));
   void openExplorer([String? path]) => wm.open(explorerWindow(path: path));
   void openBrowser([String? url]) => wm.open(browserWindow(url: url));
@@ -341,8 +331,6 @@ class Desk {
       openUserAccount();
     } else if (const {'screensaver', 'screen saver', 'scrnsave', 'scrnsave.scr', 'ssstars', 'ssstars.scr'}.contains(lower)) {
       openScreenSaver();
-    } else if (const {'sndvol', 'sndvol32', 'sndvol32.exe', 'sndvol.exe', 'volume', 'mixer'}.contains(lower)) {
-      openVolume();
     } else if (const {'starfield', 'stars'}.contains(lower)) {
       ScreenSaver.instance.preview(SaverKind.starfield);
     } else if (const {'aim', 'aol', 'buddy', 'buddylist', 'im'}.contains(lower)) {
@@ -353,8 +341,6 @@ class Desk {
       openNotepad();
     } else if (const {'sol', 'sol.exe', 'solitaire', 'cards'}.contains(lower)) {
       openSolitaire();
-    } else if (const {'blackjack', 'blackjack.exe', '21', 'bj'}.contains(lower)) {
-      openBlackjack();
     } else if (const {'claude', 'claude.ai'}.contains(lower)) {
       openClaude();
     } else if (const {'update', 'wupdate', 'updates'}.contains(lower)) {

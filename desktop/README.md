@@ -36,34 +36,18 @@ touch, mouse or keys (not while a video plays); any key, click or mouse movement
 "On resume, show the Welcome screen" locks when it ends. The tablet's own screen timeout must
 be longer than the wait.
 
-## Volume
-Speaker in the tray by the clock: click for a volume slider and Mute, mouse wheel over it to
-step the volume, double-click (or Run `sndvol32`) for Volume Control with Media, Ringtone,
-Notifications, Alarms and System side by side, right-click for Mute / Android sound settings.
-
-## Solitaire
-Space deals from the deck in the top-left corner (same as clicking it), F2 deals a new game,
-Ctrl+Z undoes.
-
-## Blackjack
-Start > Blackjack, the desktop icon, or Run `blackjack` (or `21`). Four-deck shoe in the top-right
-corner; the dealer stands on all 17s and Blackjack pays 3 to 2. Space (or clicking the shoe) deals
-a new hand, or takes a card during a hand. H hit, S stand, D double down, P split (up to four hands;
-split aces get one card each), Enter deals or stands, Up/Down raise or lower the bet between hands,
-F2 starts over with 1000 chips. The bank is kept between visits.
-
 ## Shortcuts
 Win+L (lock), Alt+Tab, Alt+Shift+Tab, Alt+Space (window menu: R/M/S/N/X/C, arrows + Enter when moving or
 sizing), Alt+F4, Win (Start), Win+M, Shift+Win+M, Win+D, Win+R (Run), Win+E (My Computer).
 
-Run box understands: `aim`, `blackjack`, `display`, `explorer`, `internet`, `brave`, `downloads`, `music`
+Run box understands: `aim`, `display`, `explorer`, `internet`, `brave`, `downloads`, `music`
 (Local Hero mini player), folder paths like `/storage/emulated/0/Download`, website addresses,
 and installed app names.
 
 ## File browser (My Computer)
 Explorer-style windows: address bar, Icons / List / Details views, sort by clicking column
 headers, cut/copy/paste, drag files between windows (hold Ctrl to copy), right-click menus,
-Recycle Bin (also a drop target on the desktop), Extract All... / Extract Here for zip, rar (incl. RAR5), 7z, tar, gz, bz2, xz, iso and cab (opening one asks where to extract; passwords are asked for), F2 rename, Delete (Shift+Delete = permanently),
+Recycle Bin (also a drop target on the desktop), F2 rename, Delete (Shift+Delete = permanently),
 Backspace = back, Alt+Left/Right/Up, Ctrl+A, F5. Needs Android's "All files access" (asked once;
 Tools > Allow Access to All Files). Text files open in Notepad, pictures in a viewer (with
 "Set as Desktop Background"), music in Local Hero, web pages and .url shortcuts in the browser.

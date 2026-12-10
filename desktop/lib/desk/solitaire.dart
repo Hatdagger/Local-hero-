@@ -237,20 +237,6 @@ class _SolitaireState extends State<_Solitaire> with SingleTickerProviderStateMi
     }
   }
 
-  /// Space bar: same as clicking the deck in the top-left corner.
-  void _spaceDeal() {
-    if (_options || _askDeal) return;
-    if (_cascading) {
-      _stopCascade();
-      setState(() => _askDeal = true);
-      return;
-    }
-    if (_drag != null) return;
-    _game.drawFromStock();
-    _lastTapPile = null;
-    _afterMove();
-  }
-
   void _panStart(DragStartDetails d) {
     if (_cascading) return;
     final h = _hitAt(d.localPosition);
@@ -416,7 +402,6 @@ class _SolitaireState extends State<_Solitaire> with SingleTickerProviderStateMi
       child: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.f2): _newGame,
-          const SingleActivator(LogicalKeyboardKey.space): _spaceDeal,
           const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () {
             if (_game.canUndo && !_cascading) setState(_game.undo);
           },

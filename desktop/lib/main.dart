@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -14,7 +12,6 @@ import 'desk/platform.dart';
 import 'desk/screensaver.dart';
 import 'desk/shell.dart';
 import 'desk/updater.dart';
-import 'desk/volume.dart';
 import 'desk/wallpaper.dart';
 import 'desk/window_manager.dart';
 import 'desk/xp_theme.dart';
@@ -56,7 +53,6 @@ Future<void> main() async {
     ),
   );
   apps.load();
-  unawaited(DeskVolume.instance.refresh());
   if (settings.server.isNotEmpty && settings.autoLoginAccount != null) {
     await app.tryAutoLogin();
   }
@@ -83,7 +79,6 @@ class _DeskAppState extends State<DeskApp> {
         context.read<AppList>().load(force: true);
         context.read<Desk>().desktop.load();
         NetState.instance.refresh();
-        DeskVolume.instance.refresh();
       }
     });
   }

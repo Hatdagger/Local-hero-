@@ -8,7 +8,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'archive.dart';
 import 'desk.dart';
 import 'explorer.dart';
 import 'files.dart';
@@ -38,7 +37,6 @@ const kDeskShortcuts = <DeskShortcut>[
   DeskShortcut('mini', 'Mini Player', Icons.music_note, Color(0xFFFFB04A)),
   DeskShortcut('notepad', 'Notepad', Icons.description, Color(0xFFE6F0FF)),
   DeskShortcut('solitaire', 'Solitaire', Icons.style, Color(0xFFFFFFFF)),
-  DeskShortcut('blackjack', 'Blackjack', Icons.casino, Color(0xFFFFFFFF)),
   DeskShortcut('run', 'Run...', Icons.play_circle_fill, Color(0xFFDDE8FF)),
   DeskShortcut('display', 'Display Properties', Icons.desktop_windows, Color(0xFFDDE8FF)),
   DeskShortcut('network', 'Wireless Networks', Icons.wifi, Color(0xFFBFE3FF)),
@@ -82,8 +80,6 @@ bool openShortcut(Desk desk, String id) {
       desk.openNotepad();
     case 'solitaire':
       desk.openSolitaire();
-    case 'blackjack':
-      desk.openBlackjack();
     case 'run':
       desk.openRun();
     case 'display':
@@ -962,10 +958,6 @@ class _DesktopIconsState extends State<DesktopIcons> {
       XpPopupItem('Open', () => _open(key), bold: true),
       if (f != null && !f.folder && kindOf(f.name) == FileKind.text)
         XpPopupItem('Edit in Notepad', () => unawaited(openInNotepad(_desk, f.path))),
-      if (f != null && !f.folder && canExtract(f.name)) ...[
-        XpPopupItem('Extract All...', () => openExtractWindow(_desk, f.path)),
-        XpPopupItem('Extract Here', () => extractHere(_desk, f.path)),
-      ],
       if (sc == 'recycle')
         XpPopupItem('Empty Recycle Bin', RecycleBin.instance.isEmpty ? null : () => unawaited(RecycleBin.instance.empty())),
       if (f != null) ...[

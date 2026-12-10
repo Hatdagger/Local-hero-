@@ -15,7 +15,6 @@ import 'network.dart';
 import 'platform.dart';
 import 'screensaver.dart';
 import 'updater.dart';
-import 'volume.dart';
 import 'wallpaper.dart';
 import 'window_manager.dart';
 import 'xp_theme.dart';
@@ -105,22 +104,6 @@ class _DesktopShellState extends State<DesktopShell> {
             Positioned.fill(child: GestureDetector(onTap: wm.closeStart)),
             const Positioned(left: 0, bottom: kTaskbarHeight, child: StartMenu()),
           ],
-          // Volume slider above the tray
-          ListenableBuilder(
-            listenable: DeskVolume.instance,
-            builder: (c, _) => !DeskVolume.instance.popupOpen
-                ? const SizedBox.shrink()
-                : Stack(children: [
-                    Positioned.fill(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: DeskVolume.instance.closePopup,
-                        onSecondaryTap: DeskVolume.instance.closePopup,
-                      ),
-                    ),
-                    Positioned(right: 60, bottom: kTaskbarHeight + 2, child: VolumePopup(wm: wm)),
-                  ]),
-          ),
           // Alt+Tab
           if (wm.switcherIndex != null) Center(child: _Switcher(wm: wm)),
           // Keyboard move/size hint
@@ -497,8 +480,6 @@ class _TrayState extends State<_Tray> {
           ),
         ),
         const SizedBox(width: 10),
-        TrayVolumeIcon(wm: context.read<WindowManager>()),
-        const SizedBox(width: 10),
         Text(time, style: const TextStyle(color: Colors.white, fontSize: 12)),
       ]),
     );
@@ -764,7 +745,6 @@ class _StartMenuState extends State<StartMenu> {
                   leftItem(Icons.music_note, const Color(0xFFE07A1F), 'Mini Player', null, desk.openMiniPlayer),
                   leftItem(Icons.description, const Color(0xFF4A6FB5), 'Notepad', null, desk.openNotepad),
                   leftItem(Icons.style, const Color(0xFF2E7D32), 'Solitaire', null, desk.openSolitaire),
-                  leftItem(Icons.casino, const Color(0xFF2E7D32), 'Blackjack', null, desk.openBlackjack),
                   const XpMenuSeparator(),
                   leftItem(Icons.play_circle_fill, Xp.selection, 'Run...', null, desk.openRun),
                   leftItem(Icons.desktop_windows, Xp.selection, 'Display Properties', null, desk.openDisplay),
