@@ -145,6 +145,7 @@ def patch_android():
     write(man_p, man)
     patch_signing()
     patch_dependencies()
+    patch_theme()
     print('android: patched', pkg)
 
 
@@ -164,6 +165,18 @@ def patch_dependencies():
     if dep not in s:
         s = s.rstrip() + '\n\ndependencies {\n    ' + dep + '\n}\n'
         write(app, s)
+
+
+def patch_theme():
+    """Turn off Android's green keyboard-focus outline everywhere, pop-ups included."""
+    item = '<item name="android:defaultFocusHighlightEnabled">false</item>'
+    files = glob.glob(os.path.join(ROOT, 'android', 'app', 'src', 'main', 'res', 'values*', 'styles.xml'))
+    if not files:
+        sys.exit('styles.xml not found')
+    for p in files:
+        s = read(p)
+        if item not in s:
+            write(p, re.sub(r'(<style\b[^>]*>)', r'\1\n        ' + item, s))
 
 
 def patch_signing():
