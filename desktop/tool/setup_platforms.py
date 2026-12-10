@@ -40,7 +40,7 @@ def patch_android():
     pkg = m.group(1)
     folder = os.path.dirname(act)
     for name in ('MainActivity.kt', 'AimConnectionService.kt', 'DeskBridge.kt', 'SwitchWidget.kt',
-                 'UpdateRestartReceiver.kt', 'DeskMedia.kt', 'XpCursor.kt', 'DeskNet.kt', 'DeskLibrary.kt', 'DeskPlayback.kt', 'DeskSound.kt'):
+                 'UpdateRestartReceiver.kt', 'DeskMedia.kt', 'XpCursor.kt', 'DeskNet.kt', 'DeskLibrary.kt', 'DeskPlayback.kt', 'DeskSound.kt', 'DeskWindowActivity.kt'):
         write(os.path.join(folder, name), read(os.path.join(OVERLAY, name)).replace('__PACKAGE__', pkg))
 
     res_src = os.path.join(OVERLAY, 'res')
@@ -87,15 +87,53 @@ def patch_android():
     man = re.sub(r'android:label="[^"]*"', f'android:label="{LABEL}"', man, count=1)
     man = man.replace('android:launchMode="singleTop"', 'android:launchMode="singleTask"')
 
-    # Home screen: the launcher intent filter also answers the Home button.
+    # Home screen: the main screen answers the Home button. The app-drawer icon
+    # opens DeskWindowActivity (same desktop), because Samsung DeX refuses to
+    # open home-screen apps.
     if 'android.intent.category.HOME' not in man:
         man = man.replace(
             '<category android:name="android.intent.category.LAUNCHER"/>',
-            '<category android:name="android.intent.category.LAUNCHER"/>\n'
-            '                <category android:name="android.intent.category.HOME"/>\n'
+            '<category android:name="android.intent.category.HOME"/>\n'
             '                <category android:name="android.intent.category.DEFAULT"/>', 1)
         if 'android.intent.category.HOME' not in man:
             sys.exit('could not add the HOME category to the manifest')
+    man = re.sub(r'android:configChanges="([^"]*)"',
+                 lambda m: m.group(0) if 'navigation' in m.group(1) else f'android:configChanges="{m.group(1)}|navigation"',
+                 man)
+    if 'DeskWindowActivity' not in man:
+        cfg = re.search(r'android:configChanges="([^"]*)"', man).group(1)
+        man = man.replace('    </application>',
+            f'        <activity\n'
+            f'            android:name="{pkg}.DeskWindowActivity"\n'
+            '            android:exported="true"\n'
+            '            android:launchMode="singleTask"\n'
+            '            android:theme="@style/LaunchTheme"\n'
+            f'            android:configChanges="{cfg}"\n'
+            '            android:hardwareAccelerated="true"\n'
+            '            android:resizeableActivity="true"\n'
+            '            android:windowSoftInputMode="adjustResize">\n'
+            '            <meta-data android:name="io.flutter.embedding.android.NormalTheme"\n'
+            '                android:resource="@style/NormalTheme"/>\n'
+            '            <intent-filter>\n'
+            '                <action android:name="android.intent.action.MAIN"/>\n'
+            '                <category android:name="android.intent.category.LAUNCHER"/>\n'
+            '            </intent-filter>\n'
+            '        </activity>\n'
+            '    </application>', 1)
+    # Samsung DeX: resizable windows, keep running when switching in and out of
+    # DeX, and don't require a touchscreen (mouse and keyboard are enough).
+    if 'keep_process_alive' not in man:
+        man = man.replace('<application', '<application android:resizeableActivity="true"', 1)
+        man = man.replace('    </application>',
+            '        <meta-data android:name="com.samsung.android.keepalive.density" android:value="true"/>\n'
+            '        <meta-data android:name="com.samsung.android.multidisplay.keep_process_alive" android:value="true"/>\n'
+            '    </application>', 1)
+    if 'android.hardware.touchscreen' not in man:
+        if 'xmlns:tools=' not in man:
+            man = man.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
+        man = man.replace('    <application',
+            '    <uses-feature android:name="android.hardware.touchscreen" android:required="false" tools:replace="android:required"/>\n'
+            '    <application', 1)
 
     # See installed apps (Start menu > All Programs).
     if 'android.intent.category.LAUNCHER"/></intent></queries>' not in man:
