@@ -21,6 +21,7 @@ import 'media_player.dart';
 import 'mini_player.dart';
 import 'notepad.dart';
 import 'session.dart';
+import 'blackjack.dart';
 import 'solitaire.dart';
 import 'updater.dart';
 import 'platform.dart';
@@ -95,6 +96,7 @@ class Desk {
     kMediaPlayerId: 'player',
     kMiniPlayerId: 'mini',
     'solitaire': 'solitaire',
+    'blackjack': 'blackjack',
     kClaudeId: 'claude',
     kNetworkId: 'network',
     kBluetoothId: 'bluetooth',
@@ -129,6 +131,8 @@ class Desk {
         return wm.open(miniPlayerWindow());
       case 'solitaire':
         return wm.open(solitaireWindow());
+      case 'blackjack':
+        return wm.open(blackjackWindow());
       case 'claude':
         return wm.open(claudeBuddyListWindow());
       case 'network':
@@ -189,6 +193,7 @@ class Desk {
   void openDisplay() => wm.open(displayPropertiesWindow());
   void openNotepad() => wm.open(notepadWindow());
   void openSolitaire() => wm.open(solitaireWindow());
+  void openBlackjack() => wm.open(blackjackWindow());
   void openClaude() => wm.open(claudeBuddyListWindow());
   void openUpdate() => wm.open(updateWindow());
   void openUserAccount() => wm.open(userAccountWindow());
@@ -348,6 +353,8 @@ class Desk {
       openNotepad();
     } else if (const {'sol', 'sol.exe', 'solitaire', 'cards'}.contains(lower)) {
       openSolitaire();
+    } else if (const {'blackjack', 'blackjack.exe', '21', 'bj'}.contains(lower)) {
+      openBlackjack();
     } else if (const {'claude', 'claude.ai'}.contains(lower)) {
       openClaude();
     } else if (const {'update', 'wupdate', 'updates'}.contains(lower)) {

@@ -764,6 +764,7 @@ class _StartMenuState extends State<StartMenu> {
                   leftItem(Icons.music_note, const Color(0xFFE07A1F), 'Mini Player', null, desk.openMiniPlayer),
                   leftItem(Icons.description, const Color(0xFF4A6FB5), 'Notepad', null, desk.openNotepad),
                   leftItem(Icons.style, const Color(0xFF2E7D32), 'Solitaire', null, desk.openSolitaire),
+                  leftItem(Icons.casino, const Color(0xFF2E7D32), 'Blackjack', null, desk.openBlackjack),
                   const XpMenuSeparator(),
                   leftItem(Icons.play_circle_fill, Xp.selection, 'Run...', null, desk.openRun),
                   leftItem(Icons.desktop_windows, Xp.selection, 'Display Properties', null, desk.openDisplay),

@@ -38,6 +38,7 @@ const kDeskShortcuts = <DeskShortcut>[
   DeskShortcut('mini', 'Mini Player', Icons.music_note, Color(0xFFFFB04A)),
   DeskShortcut('notepad', 'Notepad', Icons.description, Color(0xFFE6F0FF)),
   DeskShortcut('solitaire', 'Solitaire', Icons.style, Color(0xFFFFFFFF)),
+  DeskShortcut('blackjack', 'Blackjack', Icons.casino, Color(0xFFFFFFFF)),
   DeskShortcut('run', 'Run...', Icons.play_circle_fill, Color(0xFFDDE8FF)),
   DeskShortcut('display', 'Display Properties', Icons.desktop_windows, Color(0xFFDDE8FF)),
   DeskShortcut('network', 'Wireless Networks', Icons.wifi, Color(0xFFBFE3FF)),
@@ -81,6 +82,8 @@ bool openShortcut(Desk desk, String id) {
       desk.openNotepad();
     case 'solitaire':
       desk.openSolitaire();
+    case 'blackjack':
+      desk.openBlackjack();
     case 'run':
       desk.openRun();
     case 'display':

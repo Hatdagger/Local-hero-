@@ -41,11 +41,22 @@ Speaker in the tray by the clock: click for a volume slider and Mute, mouse whee
 step the volume, double-click (or Run `sndvol32`) for Volume Control with Media, Ringtone,
 Notifications, Alarms and System side by side, right-click for Mute / Android sound settings.
 
+## Solitaire
+Space deals from the deck in the top-left corner (same as clicking it), F2 deals a new game,
+Ctrl+Z undoes.
+
+## Blackjack
+Start > Blackjack, the desktop icon, or Run `blackjack` (or `21`). Four-deck shoe in the top-right
+corner; the dealer stands on all 17s and Blackjack pays 3 to 2. Space (or clicking the shoe) deals
+a new hand, or takes a card during a hand. H hit, S stand, D double down, P split (up to four hands;
+split aces get one card each), Enter deals or stands, Up/Down raise or lower the bet between hands,
+F2 starts over with 1000 chips. The bank is kept between visits.
+
 ## Shortcuts
 Win+L (lock), Alt+Tab, Alt+Shift+Tab, Alt+Space (window menu: R/M/S/N/X/C, arrows + Enter when moving or
 sizing), Alt+F4, Win (Start), Win+M, Shift+Win+M, Win+D, Win+R (Run), Win+E (My Computer).
 
-Run box understands: `aim`, `display`, `explorer`, `internet`, `brave`, `downloads`, `music`
+Run box understands: `aim`, `blackjack`, `display`, `explorer`, `internet`, `brave`, `downloads`, `music`
 (Local Hero mini player), folder paths like `/storage/emulated/0/Download`, website addresses,
 and installed app names.
 
