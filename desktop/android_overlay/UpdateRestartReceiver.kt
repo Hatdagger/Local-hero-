@@ -9,7 +9,7 @@ class UpdateRestartReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         try {
-            val i = Intent(context, MainActivity::class.java)
+            val i = Intent(context, MainActivity.lastScreen(context))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             context.startActivity(i)
         } catch (_: Exception) {

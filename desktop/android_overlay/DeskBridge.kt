@@ -240,11 +240,10 @@ object DeskBridge {
             activity.stopService(Intent(activity, AimConnectionService::class.java))
         } catch (_: Exception) {}
         if (restart) {
-            val i = activity.packageManager.getLaunchIntentForPackage(activity.packageName)
-            if (i != null) {
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                activity.startActivity(i)
-            }
+            // Reopen the same screen (home screen or the DeX window).
+            val i = Intent(activity, activity.javaClass)
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            activity.startActivity(i)
         } else if (isDefaultHome(activity)) {
             openHomeSettings(activity)
         }

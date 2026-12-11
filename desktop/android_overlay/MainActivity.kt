@@ -60,6 +60,19 @@ open class MainActivity : FlutterActivity() {
     companion object {
         const val ENGINE_ID = "aim_main"
         const val INSTALL_ACTION = "com.hatdagger.aim.INSTALL_RESULT"
+
+        /**
+         * The screen that has the desktop right now. The home screen and the DeX
+         * window (DeskWindowActivity) share one engine, and only one screen can
+         * show it at a time: when one takes it, the other is left blank.
+         */
+        var engineOwner: java.lang.ref.WeakReference<MainActivity>? = null
+
+        /** Which screen was used last, so an update restarts that one. */
+        fun lastScreen(ctx: Context): Class<*> {
+            val name = ctx.getSharedPreferences("desk_screen", Context.MODE_PRIVATE).getString("last", null)
+            return try { if (name != null) Class.forName(name) else MainActivity::class.java } catch (_: Exception) { MainActivity::class.java }
+        }
     }
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -112,6 +125,7 @@ open class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        engineOwner = java.lang.ref.WeakReference(this)
         DeskBridge.register(this, flutterEngine)
         DeskMedia.register(this, flutterEngine)
         DeskNet.register(this, flutterEngine)
@@ -304,7 +318,7 @@ open class MainActivity : FlutterActivity() {
             }
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                 (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
-            val back = Intent(this, MainActivity::class.java).setAction(INSTALL_ACTION)
+            val back = Intent(this, javaClass).setAction(INSTALL_ACTION)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val pending = PendingIntent.getActivity(this, 7, back, flags)
             session.commit(pending.intentSender)
@@ -479,6 +493,14 @@ open class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        getSharedPreferences("desk_screen", Context.MODE_PRIVATE).edit().putString("last", javaClass.name).apply()
+        if (engineOwner?.get() !== this) {
+            // The other screen (home screen or DeX window) took the desktop while
+            // this one was in the background, so this one is blank: build it again
+            // and take the desktop back.
+            recreate()
+            return
+        }
         hideSystemBars()
         channel?.invokeMethod("resumed", null)
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(AimNotifications.UNREAD_ID)

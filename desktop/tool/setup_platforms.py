@@ -107,6 +107,7 @@ def patch_android():
             f'            android:name="{pkg}.DeskWindowActivity"\n'
             '            android:exported="true"\n'
             '            android:launchMode="singleTask"\n'
+            f'            android:taskAffinity="{pkg}.dex"\n'
             '            android:theme="@style/LaunchTheme"\n'
             f'            android:configChanges="{cfg}"\n'
             '            android:hardwareAccelerated="true"\n'
