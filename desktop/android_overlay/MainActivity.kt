@@ -77,6 +77,8 @@ open class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         initialLink = intent?.dataString
+        DexHome.watch(this)
+        DexHome.sync(this)
         super.onCreate(savedInstanceState)
     }
 
@@ -491,8 +493,14 @@ open class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        DexHome.sync(this)
+    }
+
     override fun onResume() {
         super.onResume()
+        DexHome.sync(this)
         getSharedPreferences("desk_screen", Context.MODE_PRIVATE).edit().putString("last", javaClass.name).apply()
         if (engineOwner?.get() !== this) {
             // The other screen (home screen or DeX window) took the desktop while

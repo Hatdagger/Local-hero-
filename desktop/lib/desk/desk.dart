@@ -374,6 +374,13 @@ class Desk {
         ok = false;
         message('Run', "Cannot find '$cmd'. Make sure you typed the name correctly, and then try again.");
       }
+    } else if (const {'dex', 'dex mode'}.contains(lower)) {
+      await DeskPlatform.setHomeScreen(false);
+      message('Samsung DeX',
+          'ClassicDesk is no longer a home screen, so Samsung DeX can open it now. Type "home" in Run to make it your home screen again.',
+          icon: Icons.info);
+    } else if (const {'home', 'home screen'}.contains(lower)) {
+      await DeskPlatform.setHomeScreen(true);
     } else if (lower == 'logoff') {
       await logOff();
     } else if (const {'shutdown', 'exit', 'quit'}.contains(lower)) {

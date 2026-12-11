@@ -75,6 +75,14 @@ class DeskPlatform {
     } catch (_) {}
   }
 
+  /// Turns ClassicDesk's home-screen part off (so Samsung DeX will open it)
+  /// or back on (then Android's home picker opens).
+  static Future<void> setHomeScreen(bool on) async {
+    try {
+      await _ch.invokeMethod('setHomeScreen', {'on': on});
+    } catch (_) {}
+  }
+
   static Future<bool> isDefaultHome() async {
     try {
       return await _ch.invokeMethod<bool>('isDefaultHome') ?? false;

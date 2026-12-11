@@ -40,7 +40,7 @@ def patch_android():
     pkg = m.group(1)
     folder = os.path.dirname(act)
     for name in ('MainActivity.kt', 'AimConnectionService.kt', 'DeskBridge.kt', 'SwitchWidget.kt',
-                 'UpdateRestartReceiver.kt', 'DeskMedia.kt', 'XpCursor.kt', 'DeskNet.kt', 'DeskLibrary.kt', 'DeskPlayback.kt', 'DeskSound.kt', 'DeskWindowActivity.kt'):
+                 'UpdateRestartReceiver.kt', 'DeskMedia.kt', 'XpCursor.kt', 'DeskNet.kt', 'DeskLibrary.kt', 'DeskPlayback.kt', 'DeskSound.kt', 'DeskWindowActivity.kt', 'DexHome.kt'):
         write(os.path.join(folder, name), read(os.path.join(OVERLAY, name)).replace('__PACKAGE__', pkg))
 
     res_src = os.path.join(OVERLAY, 'res')
@@ -90,13 +90,34 @@ def patch_android():
     # Home screen: the main screen answers the Home button. The app-drawer icon
     # opens DeskWindowActivity (same desktop), because Samsung DeX refuses to
     # open home-screen apps.
+    # Samsung DeX refuses every app that has a home screen, so the HOME filter
+    # sits on an alias (HomeScreen) that DexHome.kt turns off while DeX is on.
     if 'android.intent.category.HOME' not in man:
+        n = len(man)
         man = man.replace(
-            '<category android:name="android.intent.category.LAUNCHER"/>',
-            '<category android:name="android.intent.category.HOME"/>\n'
-            '                <category android:name="android.intent.category.DEFAULT"/>', 1)
-        if 'android.intent.category.HOME' not in man:
-            sys.exit('could not add the HOME category to the manifest')
+            '                <category android:name="android.intent.category.LAUNCHER"/>\n', '', 1)
+        if len(man) == n:
+            sys.exit('could not take the LAUNCHER category off the main screen')
+        man = man.replace('    </application>',
+            '        <activity-alias\n'
+            f'            android:name="{pkg}.HomeScreen"\n'
+            f'            android:targetActivity="{pkg}.MainActivity"\n'
+            '            android:enabled="true"\n'
+            '            android:exported="true">\n'
+            '            <intent-filter>\n'
+            '                <action android:name="android.intent.action.MAIN"/>\n'
+            '                <category android:name="android.intent.category.HOME"/>\n'
+            '                <category android:name="android.intent.category.DEFAULT"/>\n'
+            '            </intent-filter>\n'
+            '        </activity-alias>\n'
+            f'        <receiver android:name="{pkg}.DexHome$Receiver"\n'
+            '            android:exported="true">\n'
+            '            <intent-filter>\n'
+            '                <action android:name="android.app.action.ENTER_KNOX_DESKTOP_MODE"/>\n'
+            '                <action android:name="android.app.action.EXIT_KNOX_DESKTOP_MODE"/>\n'
+            '            </intent-filter>\n'
+            '        </receiver>\n'
+            '    </application>', 1)
     man = re.sub(r'android:configChanges="([^"]*)"',
                  lambda m: m.group(0) if 'navigation' in m.group(1) else f'android:configChanges="{m.group(1)}|navigation"',
                  man)

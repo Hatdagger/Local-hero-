@@ -65,6 +65,12 @@ object DeskBridge {
                         result.success(null)
                     }
                     "isDefaultHome" -> result.success(isDefaultHome(activity))
+                    "setHomeScreen" -> {
+                        val on = call.argument<Boolean>("on") ?: true
+                        DexHome.setHome(activity, on)
+                        if (on) openHomeSettings(activity)
+                        result.success(null)
+                    }
                     "setBrowserKeys" -> {
                         browserKeys = call.argument<Boolean>("on") ?: false
                         result.success(null)
