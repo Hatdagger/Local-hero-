@@ -65,6 +65,7 @@ object DeskBridge {
                         result.success(null)
                     }
                     "isDefaultHome" -> result.success(isDefaultHome(activity))
+                    "dockLogOff" -> result.success(DockLink.logOff(activity))
                     "inDex" -> result.success(DexHome.inDex(activity))
                     "getMouseLock" -> result.success(MainActivity.mouseLockSetting(activity))
                     "setMouseLock" -> {
@@ -263,6 +264,8 @@ object DeskBridge {
             val i = Intent(activity, activity.javaClass)
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             activity.startActivity(i)
+        } else if (DockLink.onMonitor(activity)) {
+            DockLink.leaving(activity)  // on a monitor: PocketBar takes the tablet back
         } else if (isDefaultHome(activity)) {
             openHomeSettings(activity)
         }

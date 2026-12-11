@@ -36,6 +36,16 @@ class DeskPlatform {
     }
   }
 
+  /// Log Off on a monitor opened from PocketBar: closes the desktop there and
+  /// PocketBar turns the tablet back on. False when not on a monitor.
+  static Future<bool> dockLogOff() async {
+    try {
+      return await _ch.invokeMethod<bool>('dockLogOff') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Android's "Default home app" picker.
   static Future<void> homeSettings() async {
     try {

@@ -40,7 +40,7 @@ def patch_android():
     pkg = m.group(1)
     folder = os.path.dirname(act)
     for name in ('MainActivity.kt', 'AimConnectionService.kt', 'DeskBridge.kt', 'SwitchWidget.kt',
-                 'UpdateRestartReceiver.kt', 'DeskMedia.kt', 'XpCursor.kt', 'DeskNet.kt', 'DeskLibrary.kt', 'DeskPlayback.kt', 'DeskSound.kt', 'DeskWindowActivity.kt', 'DexHome.kt', 'DeskScale.kt'):
+                 'UpdateRestartReceiver.kt', 'DeskMedia.kt', 'XpCursor.kt', 'DeskNet.kt', 'DeskLibrary.kt', 'DeskPlayback.kt', 'DeskSound.kt', 'DeskWindowActivity.kt', 'DexHome.kt', 'DeskScale.kt', 'DockLink.kt'):
         write(os.path.join(folder, name), read(os.path.join(OVERLAY, name)).replace('__PACKAGE__', pkg))
 
     res_src = os.path.join(OVERLAY, 'res')
@@ -162,6 +162,20 @@ def patch_android():
         man = man.replace('    <application',
             '    <uses-feature android:name="android.hardware.touchscreen" android:required="false" tools:replace="android:required"/>\n'
             '    <application', 1)
+
+    # PocketBar's monitor modes (see DockLink.kt): PocketBar asks the monitor
+    # window to close, and ClassicDesk tells PocketBar when it leaves.
+    if 'DockLink$Receiver' not in man:
+        man = man.replace('    </application>',
+            f'        <receiver android:name="{pkg}.DockLink$Receiver"\n'
+            '            android:exported="true">\n'
+            '            <intent-filter>\n'
+            f'                <action android:name="{pkg}.DOCK_CLOSE"/>\n'
+            '            </intent-filter>\n'
+            '        </receiver>\n'
+            '    </application>', 1)
+    if '<package android:name="com.pocketbar.launcher"/>' not in man:
+        man = man.replace('</manifest>', '    <queries><package android:name="com.pocketbar.launcher"/></queries>\n</manifest>', 1)
 
     # See installed apps (Start menu > All Programs).
     if 'android.intent.category.LAUNCHER"/></intent></queries>' not in man:

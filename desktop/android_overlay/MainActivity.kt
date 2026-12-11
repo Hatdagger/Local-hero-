@@ -95,7 +95,9 @@ open class MainActivity : FlutterActivity() {
 
     /** Mouse lock (see XpCursorFrame): on in DeX unless turned off. */
     fun updateMouseLock() {
-        cursorFrame?.lockWanted = mouseLockSetting(this) && DexHome.inDex(this)
+        // Also on a monitor opened from PocketBar: Android keeps its own pointer on the
+        // tablet there unless its desktop mode is on, so ClassicDesk draws its own.
+        cursorFrame?.lockWanted = mouseLockSetting(this) && (DexHome.inDex(this) || DockLink.onMonitor(this))
     }
 
     private var baseDensity = 0
@@ -105,6 +107,7 @@ open class MainActivity : FlutterActivity() {
         initialLink = intent?.dataString
         DexHome.watch(this)
         DexHome.sync(this)
+        DockLink.opened(this, intent)
         super.onCreate(savedInstanceState)
     }
 
@@ -144,6 +147,7 @@ open class MainActivity : FlutterActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        DockLink.opened(this, intent)
         if (intent.action == INSTALL_ACTION) {
             onInstallResult(intent)
             return

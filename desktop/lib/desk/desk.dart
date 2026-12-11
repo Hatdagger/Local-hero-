@@ -416,6 +416,7 @@ class Desk {
   // ------------------------------------------------------------ Log Off
 
   Future<void> logOff() async {
+    if (await DeskPlatform.dockLogOff()) return;
     if (await DeskPlatform.isDefaultHome()) {
       await DeskPlatform.homeSettings();
     } else {
@@ -438,7 +439,10 @@ class Desk {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('Are you sure you want to log off?', style: Xp.textBold),
           const SizedBox(height: 6),
-          const Text('Android will ask which home screen to switch to. AIM stays signed on.', style: Xp.text),
+          const Text(
+              'Android will ask which home screen to switch to (on a monitor, it goes back to the tablet). '
+              'AIM stays signed on.',
+              style: Xp.text),
           const Spacer(),
           Row(mainAxisAlignment: MainAxisAlignment.end, children: [
             XpButton(
