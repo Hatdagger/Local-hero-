@@ -83,6 +83,31 @@ class DeskPlatform {
     } catch (_) {}
   }
 
+  /// "Size of items" for the screen in use (1.0 is normal).
+  static Future<double> getScale() async {
+    try {
+      return await _ch.invokeMethod<double>('getScale') ?? 1.0;
+    } catch (_) {
+      return 1.0;
+    }
+  }
+
+  /// Sets "Size of items"; the desktop redraws at the new size.
+  static Future<void> setScale(double v) async {
+    try {
+      await _ch.invokeMethod('setScale', {'value': v});
+    } catch (_) {}
+  }
+
+  /// True while the screen is in Samsung DeX.
+  static Future<bool> inDex() async {
+    try {
+      return await _ch.invokeMethod<bool>('inDex') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<bool> isDefaultHome() async {
     try {
       return await _ch.invokeMethod<bool>('isDefaultHome') ?? false;

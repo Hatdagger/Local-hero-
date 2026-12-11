@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'window_manager.dart';
 import 'screensaver.dart';
+import 'ui_scale.dart';
 import 'xp_theme.dart';
 
 /// Built-in backgrounds (drawn in code), or 'image' for a picture of yours,
@@ -186,7 +187,7 @@ DeskWindow displayPropertiesWindow() => DeskWindow(
       id: 'display',
       title: 'Display Properties',
       icon: Icons.desktop_windows,
-      size: const Size(400, 470),
+      size: const Size(400, 500),
       resizable: false,
       canMaximize: false,
       content: (c, w) => _DisplayProperties(w: w),
@@ -206,6 +207,7 @@ class _DisplayPropertiesState extends State<_DisplayProperties> {
   String? _image;
   late String _position;
   late Color _color;
+  late double _scale;
   bool _init = false;
 
   @override
@@ -218,6 +220,10 @@ class _DisplayPropertiesState extends State<_DisplayProperties> {
     _image = _s.imagePath;
     _position = _s.position;
     _color = _s.color;
+    _scale = UiScale.instance.value;
+    UiScale.instance.refresh().then((_) {
+      if (mounted) setState(() => _scale = UiScale.instance.value);
+    });
   }
 
   Future<void> _browse() async {
@@ -236,7 +242,10 @@ class _DisplayPropertiesState extends State<_DisplayProperties> {
     } catch (_) {}
   }
 
-  Future<void> _apply() => _s.apply(kind: _kind, imagePath: _image, position: _position, color: _color);
+  Future<void> _apply() async {
+    await _s.apply(kind: _kind, imagePath: _image, position: _position, color: _color);
+    if (_scale != UiScale.instance.value) await UiScale.instance.set(_scale);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -317,6 +326,19 @@ class _DisplayPropertiesState extends State<_DisplayProperties> {
                 ),
               ),
             ),
+        ]),
+        const SizedBox(height: 8),
+        Row(children: [
+          Text(UiScale.instance.inDex ? 'Size of items (DeX): ' : 'Size of items: ', style: Xp.text),
+          DropdownButton<double>(
+            value: UiScale.choices.contains(_scale) ? _scale : 1.0,
+            isDense: true,
+            style: Xp.text,
+            items: [
+              for (final v in UiScale.choices) DropdownMenuItem(value: v, child: Text(scaleLabel(v))),
+            ],
+            onChanged: (v) => setState(() => _scale = v ?? _scale),
+          ),
         ]),
         const SizedBox(height: 12),
         Row(mainAxisAlignment: MainAxisAlignment.end, children: [

@@ -75,6 +75,19 @@ open class MainActivity : FlutterActivity() {
         }
     }
 
+    /** "Size of items": the desktop gets its own density (see DeskScale.kt). */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        try {
+            baseDensity = newBase.resources.configuration.densityDpi
+            appliedScale = DeskScale.get(newBase)
+            DeskScale.override(newBase, appliedScale)?.let { applyOverrideConfiguration(it) }
+        } catch (_: Exception) {}
+    }
+
+    private var baseDensity = 0
+    private var appliedScale = 1f
+
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         initialLink = intent?.dataString
         DexHome.watch(this)
@@ -496,6 +509,11 @@ open class MainActivity : FlutterActivity() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         DexHome.sync(this)
+        // Moving to or from DeX (or another screen) changes the density, so
+        // build the screen again at the size chosen for it.
+        val real = baseContext.resources.configuration.densityDpi
+        val scale = DeskScale.get(this)
+        if (scale != appliedScale || (real != baseDensity && scale != 1f)) recreate()
     }
 
     override fun onResume() {

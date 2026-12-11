@@ -40,7 +40,7 @@ def patch_android():
     pkg = m.group(1)
     folder = os.path.dirname(act)
     for name in ('MainActivity.kt', 'AimConnectionService.kt', 'DeskBridge.kt', 'SwitchWidget.kt',
-                 'UpdateRestartReceiver.kt', 'DeskMedia.kt', 'XpCursor.kt', 'DeskNet.kt', 'DeskLibrary.kt', 'DeskPlayback.kt', 'DeskSound.kt', 'DeskWindowActivity.kt', 'DexHome.kt'):
+                 'UpdateRestartReceiver.kt', 'DeskMedia.kt', 'XpCursor.kt', 'DeskNet.kt', 'DeskLibrary.kt', 'DeskPlayback.kt', 'DeskSound.kt', 'DeskWindowActivity.kt', 'DexHome.kt', 'DeskScale.kt'):
         write(os.path.join(folder, name), read(os.path.join(OVERLAY, name)).replace('__PACKAGE__', pkg))
 
     res_src = os.path.join(OVERLAY, 'res')
@@ -136,6 +136,12 @@ def patch_android():
             '            android:windowSoftInputMode="adjustResize">\n'
             '            <meta-data android:name="io.flutter.embedding.android.NormalTheme"\n'
             '                android:resource="@style/NormalTheme"/>\n'
+            # DeX: open full screen, and keep DeX's own taskbar/header from
+            # popping up when the mouse touches the screen edge (it waits this
+            # many ms first; Win key or a long hover still shows it).
+            '            <meta-data android:name="com.samsung.android.dex.launchwidth" android:value="0"/>\n'
+            '            <meta-data android:name="com.samsung.android.dex.launchheight" android:value="0"/>\n'
+            '            <meta-data android:name="com.samsung.android.dex.transient_bar_delay" android:value="86400000"/>\n'
             '            <intent-filter>\n'
             '                <action android:name="android.intent.action.MAIN"/>\n'
             '                <category android:name="android.intent.category.LAUNCHER"/>\n'

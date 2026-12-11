@@ -65,6 +65,13 @@ object DeskBridge {
                         result.success(null)
                     }
                     "isDefaultHome" -> result.success(isDefaultHome(activity))
+                    "inDex" -> result.success(DexHome.inDex(activity))
+                    "getScale" -> result.success(DeskScale.get(activity).toDouble())
+                    "setScale" -> {
+                        DeskScale.set(activity, (call.argument<Double>("value") ?: 1.0).toFloat())
+                        result.success(null)
+                        activity.recreate()
+                    }
                     "setHomeScreen" -> {
                         val on = call.argument<Boolean>("on") ?: true
                         DexHome.setHome(activity, on)
