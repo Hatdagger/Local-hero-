@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'window_manager.dart';
+import 'platform.dart';
 import 'screensaver.dart';
 import 'ui_scale.dart';
 import 'xp_theme.dart';
@@ -187,7 +188,7 @@ DeskWindow displayPropertiesWindow() => DeskWindow(
       id: 'display',
       title: 'Display Properties',
       icon: Icons.desktop_windows,
-      size: const Size(400, 500),
+      size: const Size(420, 530),
       resizable: false,
       canMaximize: false,
       content: (c, w) => _DisplayProperties(w: w),
@@ -208,6 +209,7 @@ class _DisplayPropertiesState extends State<_DisplayProperties> {
   late String _position;
   late Color _color;
   late double _scale;
+  bool _mouseLock = true;
   bool _init = false;
 
   @override
@@ -221,6 +223,9 @@ class _DisplayPropertiesState extends State<_DisplayProperties> {
     _position = _s.position;
     _color = _s.color;
     _scale = UiScale.instance.value;
+    DeskPlatform.getMouseLock().then((v) {
+      if (mounted) setState(() => _mouseLock = v);
+    });
     UiScale.instance.refresh().then((_) {
       if (mounted) setState(() => _scale = UiScale.instance.value);
     });
@@ -244,6 +249,7 @@ class _DisplayPropertiesState extends State<_DisplayProperties> {
 
   Future<void> _apply() async {
     await _s.apply(kind: _kind, imagePath: _image, position: _position, color: _color);
+    await DeskPlatform.setMouseLock(_mouseLock);
     if (_scale != UiScale.instance.value) await UiScale.instance.set(_scale);
   }
 
@@ -340,6 +346,12 @@ class _DisplayPropertiesState extends State<_DisplayProperties> {
             onChanged: (v) => setState(() => _scale = v ?? _scale),
           ),
         ]),
+        const SizedBox(height: 6),
+        XpCheck(
+          label: 'Keep the mouse inside ClassicDesk in DeX (Ctrl+Alt lets go)',
+          value: _mouseLock,
+          onChanged: (v) => setState(() => _mouseLock = v),
+        ),
         const SizedBox(height: 12),
         Row(mainAxisAlignment: MainAxisAlignment.end, children: [
           XpButton(

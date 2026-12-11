@@ -99,6 +99,22 @@ class DeskPlatform {
     } catch (_) {}
   }
 
+  /// Mouse lock in DeX: keeps the pointer inside ClassicDesk so DeX's own
+  /// taskbar doesn't pop up at the screen edge (see XpCursor.kt).
+  static Future<bool> getMouseLock() async {
+    try {
+      return await _ch.invokeMethod<bool>('getMouseLock') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<void> setMouseLock(bool on) async {
+    try {
+      await _ch.invokeMethod('setMouseLock', {'on': on});
+    } catch (_) {}
+  }
+
   /// True while the screen is in Samsung DeX.
   static Future<bool> inDex() async {
     try {

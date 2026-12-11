@@ -66,6 +66,12 @@ object DeskBridge {
                     }
                     "isDefaultHome" -> result.success(isDefaultHome(activity))
                     "inDex" -> result.success(DexHome.inDex(activity))
+                    "getMouseLock" -> result.success(MainActivity.mouseLockSetting(activity))
+                    "setMouseLock" -> {
+                        MainActivity.setMouseLockSetting(activity, call.argument<Boolean>("on") ?: true)
+                        (activity as? MainActivity)?.updateMouseLock()
+                        result.success(null)
+                    }
                     "getScale" -> result.success(DeskScale.get(activity).toDouble())
                     "setScale" -> {
                         DeskScale.set(activity, (call.argument<Double>("value") ?: 1.0).toFloat())

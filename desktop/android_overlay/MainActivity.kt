@@ -61,6 +61,12 @@ open class MainActivity : FlutterActivity() {
         const val ENGINE_ID = "aim_main"
         const val INSTALL_ACTION = "com.hatdagger.aim.INSTALL_RESULT"
 
+        fun mouseLockSetting(ctx: Context) =
+            ctx.getSharedPreferences("desk_mouse", Context.MODE_PRIVATE).getBoolean("lock", true)
+
+        fun setMouseLockSetting(ctx: Context, on: Boolean) =
+            ctx.getSharedPreferences("desk_mouse", Context.MODE_PRIVATE).edit().putBoolean("lock", on).apply()
+
         /**
          * The screen that has the desktop right now. The home screen and the DeX
          * window (DeskWindowActivity) share one engine, and only one screen can
@@ -85,6 +91,13 @@ open class MainActivity : FlutterActivity() {
         } catch (_: Exception) {}
     }
 
+    private var cursorFrame: XpCursorFrame? = null
+
+    /** Mouse lock (see XpCursorFrame): on in DeX unless turned off. */
+    fun updateMouseLock() {
+        cursorFrame?.lockWanted = mouseLockSetting(this) && DexHome.inDex(this)
+    }
+
     private var baseDensity = 0
     private var appliedScale = 1f
 
@@ -102,6 +115,7 @@ open class MainActivity : FlutterActivity() {
     override fun setContentView(view: android.view.View) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             val frame = XpCursorFrame(this)
+            cursorFrame = frame
             frame.addView(view, android.widget.FrameLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
             super.setContentView(frame)
@@ -440,6 +454,13 @@ open class MainActivity : FlutterActivity() {
             if (event.action == android.view.KeyEvent.ACTION_UP) DeskBridge.mouseBack()
             return true
         }
+        // Ctrl+Alt lets go of a locked mouse (a click in the desktop takes it back).
+        if (event.action == android.view.KeyEvent.ACTION_DOWN &&
+            (event.keyCode == android.view.KeyEvent.KEYCODE_ALT_LEFT || event.keyCode == android.view.KeyEvent.KEYCODE_ALT_RIGHT ||
+                event.keyCode == android.view.KeyEvent.KEYCODE_CTRL_LEFT || event.keyCode == android.view.KeyEvent.KEYCODE_CTRL_RIGHT) &&
+            event.isCtrlPressed && event.isAltPressed) {
+            cursorFrame?.unlock()
+        }
         if (DeskBridge.interceptKey(this, event)) return true
         return super.dispatchKeyEvent(event)
     }
@@ -509,6 +530,7 @@ open class MainActivity : FlutterActivity() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         DexHome.sync(this)
+        updateMouseLock()
         // Moving to or from DeX (or another screen) changes the density, so
         // build the screen again at the size chosen for it.
         val real = baseContext.resources.configuration.densityDpi
@@ -528,6 +550,7 @@ open class MainActivity : FlutterActivity() {
             return
         }
         hideSystemBars()
+        updateMouseLock()
         channel?.invokeMethod("resumed", null)
         (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(AimNotifications.UNREAD_ID)
     }

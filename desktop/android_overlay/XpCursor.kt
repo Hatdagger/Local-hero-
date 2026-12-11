@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.os.Build
 import android.util.SparseArray
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.PointerIcon
 import android.widget.FrameLayout
@@ -27,6 +28,213 @@ class XpCursorFrame(context: Context) : FrameLayout(context) {
             wanted
         }
     }
+
+    // ---- Mouse lock -------------------------------------------------------
+    // In Samsung DeX the mouse touching the screen edge brings up DeX's own
+    // taskbar. With the lock on, ClassicDesk takes the mouse over (Android's
+    // "pointer capture"), draws the pointer itself and keeps it inside the
+    // desktop, so it never reaches the edge. Ctrl+Alt lets go of the mouse;
+    // a click in the desktop takes it back.
+
+    /** Whether the lock is wanted (setting on and in DeX). */
+    var lockWanted = false
+        set(v) {
+            field = v
+            if (v) lock() else unlock()
+        }
+
+    private var mx = 0f
+    private var my = 0f
+    private var buttons = 0
+    private var downTime = 0L
+    private var picture: Triple<android.graphics.Bitmap, Float, Float>? = null
+    private val pointer = object : android.view.View(context) {
+        init {
+            isClickable = false
+            isFocusable = false
+            visibility = GONE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) defaultFocusHighlightEnabled = false
+        }
+
+        override fun onDraw(c: Canvas) {
+            val p = picture ?: return
+            c.drawBitmap(p.first, mx - p.second, my - p.third, null)
+        }
+    }
+
+    private val canLock = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+
+    init {
+        if (canLock) setOnCapturedPointerListener { _, e -> onCaptured(e); true }
+    }
+
+    private fun captured() = canLock && hasPointerCapture()
+
+    override fun onViewAdded(child: android.view.View?) {
+        super.onViewAdded(child)
+        // Keep the drawn pointer on top of everything.
+        if (child === pointer) return
+        post {
+            if (pointer.parent === this && getChildAt(childCount - 1) === pointer) return@post
+            if (pointer.parent === this) removeView(pointer)
+            addView(pointer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        }
+    }
+
+    fun lock() {
+        if (!canLock || !lockWanted || hasPointerCapture() || !hasWindowFocus()) return
+        try {
+            requestPointerCapture()
+        } catch (_: Exception) {}
+    }
+
+    fun unlock() {
+        try {
+            if (captured()) releasePointerCapture()
+        } catch (_: Exception) {}
+    }
+
+    override fun onPointerCaptureChange(hasCapture: Boolean) {
+        super.onPointerCaptureChange(hasCapture)
+        if (hasCapture) {
+            if (mx == 0f && my == 0f) {
+                mx = width / 2f
+                my = height / 2f
+            }
+            buttons = 0
+            updatePicture()
+            pointer.visibility = VISIBLE
+        } else {
+            if (buttons != 0) send(MotionEvent.ACTION_UP, 0)
+            buttons = 0
+            pointer.visibility = GONE
+        }
+        pointer.invalidate()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) post { lock() }
+    }
+
+    // Remember where the real pointer is, so the lock starts there; and a
+    // click while the lock is let go takes the mouse back.
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (!captured() && event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            mx = event.x
+            my = event.y
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (lockWanted && !captured() && event.isFromSource(InputDevice.SOURCE_MOUSE) &&
+            event.actionMasked == MotionEvent.ACTION_DOWN) {
+            mx = event.x
+            my = event.y
+            post { lock() }
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun onCaptured(e: MotionEvent) {
+        if (e.actionMasked == MotionEvent.ACTION_SCROLL) {
+            sendScroll(e.getAxisValue(MotionEvent.AXIS_VSCROLL), e.getAxisValue(MotionEvent.AXIS_HSCROLL))
+            return
+        }
+        var dx = 0f
+        var dy = 0f
+        for (h in 0 until e.historySize) {
+            dx += e.getHistoricalX(h)
+            dy += e.getHistoricalY(h)
+        }
+        dx += e.x
+        dy += e.y
+        // A little acceleration, like a desktop mouse.
+        val d = kotlin.math.sqrt(dx * dx + dy * dy)
+        val gain = 1.2f + (d / 12f).coerceAtMost(1.8f)
+        val moved = d > 0f
+        if (moved) {
+            mx = (mx + dx * gain).coerceIn(0f, (width - 1).toFloat())
+            my = (my + dy * gain).coerceIn(0f, (height - 1).toFloat())
+        }
+        val now = e.buttonState
+        when {
+            buttons == 0 && now != 0 -> {
+                if (moved) send(MotionEvent.ACTION_HOVER_MOVE, 0)
+                downTime = android.os.SystemClock.uptimeMillis()
+                buttons = now
+                send(MotionEvent.ACTION_DOWN, now)
+            }
+            buttons != 0 && now == 0 -> {
+                if (moved) send(MotionEvent.ACTION_MOVE, buttons)
+                buttons = 0
+                send(MotionEvent.ACTION_UP, 0)
+            }
+            buttons != 0 -> {
+                if (moved || now != buttons) {
+                    buttons = now
+                    send(MotionEvent.ACTION_MOVE, now)
+                }
+            }
+            moved -> send(MotionEvent.ACTION_HOVER_MOVE, 0)
+        }
+        if (moved) {
+            updatePicture()
+            pointer.invalidate()
+        }
+    }
+
+    private fun event(action: Int, buttonState: Int, vScroll: Float = 0f, hScroll: Float = 0f): MotionEvent {
+        val props = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }
+        val coords = MotionEvent.PointerCoords().apply {
+            x = mx
+            y = my
+            pressure = if (buttonState != 0) 1f else 0f
+            size = 1f
+            if (vScroll != 0f) setAxisValue(MotionEvent.AXIS_VSCROLL, vScroll)
+            if (hScroll != 0f) setAxisValue(MotionEvent.AXIS_HSCROLL, hScroll)
+        }
+        val t = android.os.SystemClock.uptimeMillis()
+        return MotionEvent.obtain(
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP) downTime else t,
+            t, action, 1, arrayOf(props), arrayOf(coords), 0, buttonState, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0,
+        )
+    }
+
+    private fun send(action: Int, buttonState: Int) {
+        val ev = event(action, buttonState)
+        try {
+            when (action) {
+                MotionEvent.ACTION_HOVER_MOVE -> super.dispatchGenericMotionEvent(ev)
+                else -> super.dispatchTouchEvent(ev)
+            }
+        } catch (_: Exception) {
+        } finally {
+            ev.recycle()
+        }
+    }
+
+    private fun sendScroll(v: Float, h: Float) {
+        val ev = event(MotionEvent.ACTION_SCROLL, buttons, v, h)
+        try {
+            super.dispatchGenericMotionEvent(ev)
+        } catch (_: Exception) {
+        } finally {
+            ev.recycle()
+        }
+    }
+
+    /** Which pointer the desktop wants where the mouse is (arrow, hand, I-beam...). */
+    private fun updatePicture() {
+        val ev = event(MotionEvent.ACTION_HOVER_MOVE, 0)
+        try {
+            picture = XpCursors.picture(context, super.onResolvePointerIcon(ev, 0))
+        } catch (_: Exception) {
+        } finally {
+            ev.recycle()
+        }
+    }
 }
 
 @TargetApi(Build.VERSION_CODES.N)
@@ -44,6 +252,10 @@ object XpCursors {
     private const val CROSS = 10
 
     private val ours = SparseArray<PointerIcon>()
+
+    /** The pointer pictures themselves (picture, hotspot x, hotspot y), for the mouse lock. */
+    private val pictures = SparseArray<Triple<Bitmap, Float, Float>>()
+    private var lastPicture: Triple<Bitmap, Float, Float>? = null
     private var system: List<Pair<PointerIcon, Int>>? = null
 
     /** Which of our pointers stands in for each Android pointer. */
@@ -63,6 +275,21 @@ object XpCursors {
 
     fun replace(ctx: Context, wanted: PointerIcon?): PointerIcon {
         if (wanted != null && wanted == PointerIcon.getSystemIcon(ctx, PointerIcon.TYPE_NULL)) return wanted
+        val kind = kindOf(ctx, wanted)
+        return ours.get(kind) ?: make(ctx, kind).also {
+            ours.put(kind, it)
+            lastPicture?.let { p -> pictures.put(kind, p) }
+        }
+    }
+
+    /** The picture for [wanted] (null: the pointer is hidden). */
+    fun picture(ctx: Context, wanted: PointerIcon?): Triple<Bitmap, Float, Float>? {
+        if (wanted != null && wanted == PointerIcon.getSystemIcon(ctx, PointerIcon.TYPE_NULL)) return null
+        replace(ctx, wanted)
+        return pictures.get(kindOf(ctx, wanted))
+    }
+
+    private fun kindOf(ctx: Context, wanted: PointerIcon?): Int {
         val sys = system ?: mapping.map { (t, k) -> PointerIcon.getSystemIcon(ctx, t) to k }.also { system = it }
         var kind = ARROW
         if (wanted != null) {
@@ -73,7 +300,7 @@ object XpCursors {
                 }
             }
         }
-        return ours.get(kind) ?: make(ctx, kind).also { ours.put(kind, it) }
+        return kind
     }
 
     private fun make(ctx: Context, kind: Int): PointerIcon {
@@ -187,6 +414,7 @@ object XpCursors {
         c.scale(s, s)
         c.translate(pad, pad)
         draw(c)
+        lastPicture = Triple(bmp, (hx + pad) * s, (hy + pad) * s)
         return PointerIcon.create(bmp, (hx + pad) * s, (hy + pad) * s)
     }
 }
